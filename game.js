@@ -122,12 +122,20 @@ function resetGame() {
   player.vy = 0;
 }
 
-// Interactive Mirror Panels & Functional Toggle Switches (Phase 13 & Phase 14)
+// Interactive Mirror Panels & Functional Toggle Switches (Phase 13, 14 & 15)
 const ORIENTATIONS = ["E", "SE", "S", "SW", "W", "NW", "N", "NE"];
 const mirrors = [
-  { id: "M1", x: 112, y: 286, w: 46, h: 10, angle: 0, targetAngle: 0, steps: 0, switchX: 112, switchY: 332, keyLabel: "1", toggleOn: false, flash: 0 },
-  { id: "M2", x: WIDTH - 112, y: 286, w: 46, h: 10, angle: 0, targetAngle: 0, steps: 0, switchX: WIDTH - 112, switchY: 332, keyLabel: "2", toggleOn: false, flash: 0 },
+  { id: "M1", x: 112, y: 286, w: 46, h: 10, angle: 0, targetAngle: 0, steps: 0, targetStep: 7, switchX: 112, switchY: 332, keyLabel: "1", toggleOn: false, flash: 0, valveNudge: -0.08 },
+  { id: "M2", x: WIDTH - 112, y: 286, w: 46, h: 10, angle: 0, targetAngle: 0, steps: 0, targetStep: 5, switchX: WIDTH - 112, switchY: 332, keyLabel: "2", toggleOn: false, flash: 0, valveNudge: 0.08 },
 ];
+
+function getLinkedMirrorCount() {
+  let count = 0;
+  for (const m of mirrors) {
+    if (m.steps === m.targetStep) count++;
+  }
+  return count;
+}
 
 function rotateMirror(index) {
   const m = mirrors[index];
@@ -136,6 +144,10 @@ function rotateMirror(index) {
   m.targetAngle += Math.PI / 4; // Exact 45-degree step per switch activation
   m.toggleOn = !m.toggleOn;
   m.flash = 1;
+
+  // Connected mechanical layout feedback: nudge linked valve pressure slightly
+  // without overriding or breaking manual pressure controls (Phase 15)
+  manometer.targetPressure = Math.max(-1.05, Math.min(1.05, manometer.targetPressure + m.valveNudge));
 }
 
 // Click on the buttons or left/right side of the manometer to adjust pressure
@@ -1275,10 +1287,15 @@ function drawManometer() {
   ctx.restore();
 
   // Differential pressure & control hint
+  const linkedCount = getLinkedMirrorCount();
   const deltaP = rightKpa - leftKpa;
   const deltaSign = deltaP > 0 ? "+" : "";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
+  ctx.fillStyle = linkedCount === 2 ? "#7cf2b4" : "rgba(217, 183, 120, 0.72)";
+  ctx.font = "bold 9.5px monospace";
+  ctx.fillText(`MIRROR LINK: ${linkedCount}/2`, cx, topY + 42);
+
   ctx.fillStyle = manometer.isBalanced ? "#7cf2b4" : "rgba(123, 232, 255, 0.88)";
   ctx.font = "bold 11px monospace";
   ctx.fillText(`ΔP: ${deltaSign}${deltaP} kPa`, cx, bottomY + 12);
@@ -1517,10 +1534,33 @@ function drawBlowoutAndFailure() {
 
 function drawMirrors() {
   for (const m of mirrors) {
+    const isLinked = m.steps === m.targetStep;
     ctx.save();
 
+    // Optical/pressure alignment beam connecting mirror to manometer (Phase 15)
+    const beamTargetX = m.id === "M1" ? manometer.cx - manometer.colOffset : manometer.cx + manometer.colOffset;
+    const beamTargetY = manometer.topY + manometer.tubeH * 0.5;
+    if (isLinked) {
+      ctx.strokeStyle = "rgba(110, 240, 185, 0.58)";
+      ctx.lineWidth = 3.5;
+      ctx.setLineDash([7, 5]);
+      ctx.lineDashOffset = -elapsed * 28;
+      ctx.beginPath();
+      ctx.moveTo(m.x, m.y);
+      ctx.lineTo(beamTargetX, beamTargetY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else {
+      ctx.strokeStyle = "rgba(123, 232, 255, 0.28)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(m.x, m.y);
+      ctx.lineTo(m.x + Math.cos(m.angle) * 68, m.y + Math.sin(m.angle) * 68);
+      ctx.stroke();
+    }
+
     // Connecting brass wire from switch to mirror mount
-    ctx.strokeStyle = "rgba(217, 183, 120, 0.55)";
+    ctx.strokeStyle = isLinked ? "rgba(110, 240, 185, 0.72)" : "rgba(217, 183, 120, 0.55)";
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(m.switchX, m.switchY - 10);
