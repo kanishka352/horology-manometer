@@ -8,7 +8,7 @@ let lastTime = 0;
 let elapsed = 0;
 
 // Input state for smooth WASD + Arrow-key directional controls
-const keys = { left: false, right: false, up: false, down: false };
+const keys = { left: false, right: false, up: false, down: false, q: false, e: false };
 
 window.addEventListener("keydown", (e) => {
   const key = e.key;
@@ -16,6 +16,8 @@ window.addEventListener("keydown", (e) => {
   if (key === "ArrowRight" || key === "d" || key === "D") keys.right = true;
   if (key === "ArrowUp" || key === "w" || key === "W") keys.up = true;
   if (key === "ArrowDown" || key === "s" || key === "S") keys.down = true;
+  if (key === "q" || key === "Q") keys.q = true;
+  if (key === "e" || key === "E") keys.e = true;
   if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(key)) {
     e.preventDefault();
   }
@@ -27,6 +29,40 @@ window.addEventListener("keyup", (e) => {
   if (key === "ArrowRight" || key === "d" || key === "D") keys.right = false;
   if (key === "ArrowUp" || key === "w" || key === "W") keys.up = false;
   if (key === "ArrowDown" || key === "s" || key === "S") keys.down = false;
+  if (key === "q" || key === "Q") keys.q = false;
+  if (key === "e" || key === "E") keys.e = false;
+});
+
+// Interactive Escapement-Pallet Manometer (Phase 06)
+const manometer = {
+  cx: WIDTH / 2,
+  topY: 84,
+  colOffset: 54,     // Distance from center to each U-tube column
+  tubeW: 26,
+  tubeH: 98,
+  pressure: 0,       // Normalized differential [-1.0 (left high) .. +1.0 (right high)]
+  targetPressure: 0,
+  palletAngle: 0,    // Current rocking angle of the escapement pallet fork
+};
+
+// Click directly on the left/right side of the manometer to tilt the pallet
+canvas.addEventListener("click", (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = WIDTH / rect.width;
+  const scaleY = HEIGHT / rect.height;
+  const mx = (e.clientX - rect.left) * scaleX;
+  const my = (e.clientY - rect.top) * scaleY;
+
+  if (mx >= manometer.cx - 120 && mx <= manometer.cx + 120 && my >= 36 && my <= 210) {
+    if (mx < manometer.cx - 10) {
+      manometer.targetPressure = Math.max(-1, manometer.targetPressure - 0.35);
+    } else if (mx > manometer.cx + 10) {
+      manometer.targetPressure = Math.min(1, manometer.targetPressure + 0.35);
+    } else {
+      // Clicking center resets pressure to equilibrium
+      manometer.targetPressure = 0;
+    }
+  }
 });
 
 // Small mechanical explorer character (Phase 03 & Phase 04)
@@ -226,6 +262,18 @@ function update(dt) {
 
   // Clamp dt to keep movement and animations smooth after tab switches
   const step = Math.min(dt, 0.05);
+
+  // Interactive escapement-pallet manometer controls ([Q] / [E])
+  if (keys.q) {
+    manometer.targetPressure = Math.max(-1, manometer.targetPressure - 1.15 * step);
+  }
+  if (keys.e) {
+    manometer.targetPressure = Math.min(1, manometer.targetPressure + 1.15 * step);
+  }
+  // Smoothly ease liquid levels and pallet fork angle toward target pressure
+  manometer.pressure += (manometer.targetPressure - manometer.pressure) * Math.min(1, step * 5.5);
+  const idleTick = Math.sin(elapsed * 2.4) * 0.035;
+  manometer.palletAngle = manometer.pressure * 0.36 + idleTick;
 
   // Compute desired direction vector from WASD / arrow keys
   let dirX = 0;
@@ -744,6 +792,174 @@ function drawCharacter() {
   ctx.restore();
 }
 
+function drawManometer() {
+  const { cx, topY, colOffset, tubeW, tubeH, pressure, palletAngle } = manometer;
+  const leftX = cx - colOffset;
+  const rightX = cx + colOffset;
+  const bottomY = topY + tubeH;
+
+  // Connected fluid levels (total volume stays constant)
+  const leftFill = Math.max(0.12, Math.min(0.88, 0.5 - pressure * 0.36));
+  const rightFill = Math.max(0.12, Math.min(0.88, 0.5 + pressure * 0.36));
+
+  const leftKpa = Math.round(50 - pressure * 40);
+  const rightKpa = Math.round(50 + pressure * 40);
+
+  ctx.save();
+
+  // Subtle brass backing plate for clarity
+  ctx.fillStyle = "rgba(18, 20, 24, 0.72)";
+  ctx.strokeStyle = "rgba(217, 183, 120, 0.48)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(cx - 122, topY - 40, 244, tubeH + 66, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  // Bottom U-tube connecting manifold (brass + glass fluid channel)
+  ctx.strokeStyle = "#b88d44";
+  ctx.lineWidth = tubeW + 10;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(leftX, bottomY - 4);
+  ctx.lineTo(leftX, bottomY + 4);
+  ctx.quadraticCurveTo(cx, bottomY + 24, rightX, bottomY + 4);
+  ctx.lineTo(rightX, bottomY - 4);
+  ctx.stroke();
+
+  // Inner dark glass channel
+  ctx.strokeStyle = "#0e151a";
+  ctx.lineWidth = tubeW - 2;
+  ctx.stroke();
+
+  // Liquid flowing through the bottom U-curve
+  ctx.strokeStyle = "#3ec8e6";
+  ctx.lineWidth = tubeW - 6;
+  ctx.stroke();
+
+  // Helper to draw one glass U-tube column
+  const drawColumn = (x, fill, label, kpa) => {
+    const halfW = tubeW / 2;
+    const liquidH = tubeH * fill;
+    const liquidTop = bottomY - liquidH;
+
+    // Glass tube interior
+    ctx.fillStyle = "rgba(10, 16, 20, 0.9)";
+    ctx.beginPath();
+    ctx.roundRect(x - halfW, topY, tubeW, tubeH + 2, 5);
+    ctx.fill();
+
+    // Glowing manometer liquid
+    const liqGrad = ctx.createLinearGradient(x - halfW, liquidTop, x + halfW, liquidTop);
+    liqGrad.addColorStop(0, "#1d7e9e");
+    liqGrad.addColorStop(0.42, "#5ee6ff");
+    liqGrad.addColorStop(1, "#18627d");
+    ctx.fillStyle = liqGrad;
+    ctx.beginPath();
+    ctx.roundRect(x - halfW + 3, liquidTop, tubeW - 6, liquidH + 2, 3);
+    ctx.fill();
+
+    // Bright meniscus line
+    ctx.fillStyle = "#dcfbff";
+    ctx.fillRect(x - halfW + 3, liquidTop, tubeW - 6, 3);
+
+    // Subtle glass reflection highlight
+    ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+    ctx.fillRect(x - halfW + 4, topY + 4, 4, tubeH - 8);
+
+    // Brass tube outline
+    ctx.strokeStyle = "#d9b778";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x - halfW, topY, tubeW, tubeH + 2, 5);
+    ctx.stroke();
+
+    // Brass top cap
+    ctx.fillStyle = "#c89d54";
+    ctx.strokeStyle = "#3a2810";
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(x - halfW - 3, topY - 6, tubeW + 6, 7);
+    ctx.strokeRect(x - halfW - 3, topY - 6, tubeW + 6, 7);
+
+    // Graduation tick marks
+    const tickDir = x < cx ? -1 : 1;
+    for (let i = 1; i <= 4; i++) {
+      const ty = topY + (tubeH / 5) * i;
+      ctx.beginPath();
+      ctx.moveTo(x + tickDir * (halfW + 3), ty);
+      ctx.lineTo(x + tickDir * (halfW + 10), ty);
+      ctx.strokeStyle = i === 2 || i === 3 ? "rgba(217, 183, 120, 0.85)" : "rgba(217, 183, 120, 0.45)";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+
+    // Pressure indicator readout
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#d9b778";
+    ctx.font = "bold 11px Georgia, serif";
+    ctx.fillText(label, x + tickDir * 37, topY + 26);
+
+    ctx.fillStyle = "#7be8ff";
+    ctx.font = "bold 12px monospace";
+    ctx.fillText(`${kpa} kPa`, x + tickDir * 37, topY + 44);
+  };
+
+  drawColumn(leftX, leftFill, "LEFT", leftKpa);
+  drawColumn(rightX, rightFill, "RIGHT", rightKpa);
+
+  // Escapement pallet fork pivoted between the top of the two columns
+  ctx.save();
+  ctx.translate(cx, topY - 12);
+  ctx.rotate(palletAngle);
+
+  // Crossbar arm
+  ctx.strokeStyle = "#e0bc6c";
+  ctx.lineWidth = 5;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(-colOffset + 6, 0);
+  ctx.lineTo(colOffset - 6, 0);
+  ctx.stroke();
+
+  // Left & right downward pallet jewels/prongs
+  ctx.strokeStyle = "#c89d54";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(-colOffset + 6, 0);
+  ctx.lineTo(-colOffset + 2, 11);
+  ctx.moveTo(colOffset - 6, 0);
+  ctx.lineTo(colOffset - 2, 11);
+  ctx.stroke();
+
+  // Ruby pallet jewels
+  ctx.fillStyle = "#a82d4a";
+  ctx.beginPath();
+  ctx.arc(-colOffset + 2, 12, 3.2, 0, Math.PI * 2);
+  ctx.arc(colOffset - 2, 12, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Pivot pin
+  ctx.fillStyle = "#f4dca0";
+  ctx.strokeStyle = "#3a2810";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.restore();
+
+  // Compact control hint
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "rgba(217, 183, 120, 0.72)";
+  ctx.font = "11px Georgia, serif";
+  ctx.fillText("Click / [Q][E] Pallet", cx, bottomY + 18);
+
+  ctx.restore();
+}
+
 function render() {
   drawBackground();
 
@@ -753,6 +969,9 @@ function render() {
   }
 
   drawClockworkParts();
+
+  // Draw interactive escapement-pallet manometer
+  drawManometer();
 
   // Draw metallic platforms
   for (const platform of platforms) {
