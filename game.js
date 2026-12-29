@@ -7,21 +7,329 @@ const HEIGHT = 540;
 let lastTime = 0;
 let elapsed = 0;
 
+// Pocketwatch interior gear layout (background and midground layers)
+const gears = [
+  // Deep background bronze gears
+  { x: 140, y: 120, radius: 95, teeth: 18, speed: 0.14, angle: 0.1, style: "bronze", spokes: 6, hole: 22, alpha: 0.42 },
+  { x: 825, y: 135, radius: 110, teeth: 20, speed: -0.11, angle: 0.4, style: "bronze", spokes: 5, hole: 26, alpha: 0.38 },
+  { x: 480, y: 270, radius: 175, teeth: 32, speed: 0.06, angle: 0.0, style: "darkBrass", spokes: 8, hole: 58, alpha: 0.32 },
+
+  // Interlocking golden gears (left cluster)
+  { x: 165, y: 375, radius: 68, teeth: 14, speed: 0.32, angle: 0.2, style: "gold", spokes: 5, hole: 16, alpha: 0.92 },
+  { x: 262, y: 428, radius: 44, teeth: 10, speed: -0.45, angle: 0.05, style: "brass", spokes: 4, hole: 11, alpha: 0.9 },
+  { x: 95, y: 280, radius: 42, teeth: 10, speed: -0.45, angle: 0.3, style: "copper", spokes: 4, hole: 10, alpha: 0.85 },
+
+  // Interlocking golden gears (right cluster)
+  { x: 800, y: 370, radius: 74, teeth: 16, speed: -0.28, angle: 0.15, style: "gold", spokes: 6, hole: 18, alpha: 0.92 },
+  { x: 702, y: 422, radius: 38, teeth: 9, speed: 0.5, angle: 0.0, style: "brass", spokes: 4, hole: 9, alpha: 0.9 },
+  { x: 878, y: 275, radius: 46, teeth: 11, speed: 0.4, angle: 0.25, style: "copper", spokes: 5, hole: 11, alpha: 0.85 },
+
+  // Upper escapement-style accents
+  { x: 310, y: 115, radius: 34, teeth: 12, speed: -0.55, angle: 0.2, style: "gold", spokes: 4, hole: 8, alpha: 0.78 },
+  { x: 650, y: 110, radius: 36, teeth: 12, speed: 0.52, angle: 0.1, style: "gold", spokes: 4, hole: 9, alpha: 0.78 },
+];
+
+// Metallic platforms inside the pocketwatch chamber
+const platforms = [
+  { x: 70, y: 468, w: 820, h: 32, rivets: 10, accent: "brass" },
+  { x: 115, y: 356, w: 180, h: 20, rivets: 4, accent: "bronze" },
+  { x: 665, y: 356, w: 180, h: 20, rivets: 4, accent: "bronze" },
+  { x: 340, y: 404, w: 280, h: 22, rivets: 5, accent: "gold" },
+  { x: 205, y: 220, w: 120, h: 16, rivets: 3, accent: "brass" },
+  { x: 635, y: 220, w: 120, h: 16, rivets: 3, accent: "brass" },
+];
+
+const GEAR_PALETTES = {
+  gold: { outer: "#e6c47a", mid: "#c79a44", inner: "#7c5a1e", stroke: "#4a330e", hub: "#f0d695" },
+  brass: { outer: "#d2ad68", mid: "#a8823c", inner: "#63491b", stroke: "#3c2a0d", hub: "#e1c182" },
+  bronze: { outer: "#b07c4f", mid: "#855832", inner: "#4e311a", stroke: "#2b190b", hub: "#c99567" },
+  copper: { outer: "#c9855c", mid: "#995c37", inner: "#59321b", stroke: "#30190c", hub: "#dda07a" },
+  darkBrass: { outer: "#7a6139", mid: "#564224", inner: "#2f2312", stroke: "#1c1409", hub: "#967a4c" },
+};
+
 function update(dt) {
   elapsed += dt;
 }
 
-function render() {
-  // Background
-  ctx.fillStyle = "#1c2026";
+function drawBackground() {
+  // Deep radial mechanical gradient
+  const bg = ctx.createRadialGradient(WIDTH / 2, HEIGHT / 2, 40, WIDTH / 2, HEIGHT / 2, 620);
+  bg.addColorStop(0, "#27231e");
+  bg.addColorStop(0.55, "#191b20");
+  bg.addColorStop(1, "#0e1014");
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-  // Subtle brass frame border inside the canvas
-  ctx.strokeStyle = "rgba(196, 160, 96, 0.35)";
+  // Faint machined concentric rings (pocketwatch inner caseback)
+  ctx.save();
+  ctx.translate(WIDTH / 2, HEIGHT / 2);
+
+  for (let r = 90; r <= 420; r += 55) {
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.strokeStyle = r % 110 === 0 ? "rgba(198, 158, 88, 0.14)" : "rgba(160, 128, 76, 0.07)";
+    ctx.lineWidth = r % 110 === 0 ? 1.5 : 1;
+    ctx.stroke();
+  }
+
+  // Dial tick marks around outer watch ring
+  const outerRing = 250;
+  for (let i = 0; i < 60; i++) {
+    const a = (i / 60) * Math.PI * 2;
+    const isMajor = i % 5 === 0;
+    const len = isMajor ? 14 : 6;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * (outerRing - len), Math.sin(a) * (outerRing - len));
+    ctx.lineTo(Math.cos(a) * outerRing, Math.sin(a) * outerRing);
+    ctx.strokeStyle = isMajor ? "rgba(217, 183, 120, 0.28)" : "rgba(180, 148, 96, 0.14)";
+    ctx.lineWidth = isMajor ? 2 : 1;
+    ctx.stroke();
+  }
+
+  // Subtle decorative mainspring coil in the lower center background
+  ctx.beginPath();
+  for (let t = 0; t < 38; t += 0.15) {
+    const r = 10 + t * 1.45;
+    const x = Math.cos(t + elapsed * 0.08) * r;
+    const y = Math.sin(t + elapsed * 0.08) * r;
+    if (t === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = "rgba(176, 124, 79, 0.12)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawGear(g) {
+  const palette = GEAR_PALETTES[g.style] || GEAR_PALETTES.brass;
+  const angle = g.angle + elapsed * g.speed;
+  const innerR = g.radius * 0.84;
+  const toothDepth = g.radius * 0.14;
+  const step = (Math.PI * 2) / g.teeth;
+
+  ctx.save();
+  ctx.globalAlpha = g.alpha;
+  ctx.translate(g.x, g.y);
+  ctx.rotate(angle);
+
+  // Drop shadow for depth
+  ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 4;
+
+  // Gear tooth silhouette
+  ctx.beginPath();
+  for (let i = 0; i < g.teeth; i++) {
+    const a0 = i * step;
+    const a1 = a0 + step * 0.22;
+    const a2 = a0 + step * 0.36;
+    const a3 = a0 + step * 0.64;
+    const a4 = a0 + step * 0.78;
+    const rOut = g.radius + toothDepth;
+
+    if (i === 0) ctx.moveTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+    ctx.lineTo(Math.cos(a1) * innerR, Math.sin(a1) * innerR);
+    ctx.lineTo(Math.cos(a2) * rOut, Math.sin(a2) * rOut);
+    ctx.lineTo(Math.cos(a3) * rOut, Math.sin(a3) * rOut);
+    ctx.lineTo(Math.cos(a4) * innerR, Math.sin(a4) * innerR);
+  }
+  ctx.closePath();
+
+  const grad = ctx.createRadialGradient(-g.radius * 0.25, -g.radius * 0.25, g.hole * 0.4, 0, 0, g.radius + toothDepth);
+  grad.addColorStop(0, palette.outer);
+  grad.addColorStop(0.55, palette.mid);
+  grad.addColorStop(1, palette.inner);
+
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.shadowColor = "transparent";
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = palette.stroke;
+  ctx.stroke();
+
+  // Inner recessed ring
+  const rimR = g.radius * 0.68;
+  ctx.beginPath();
+  ctx.arc(0, 0, rimR, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(18, 16, 14, 0.72)";
+  ctx.fill();
+  ctx.strokeStyle = palette.outer;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // Spokes
+  ctx.strokeStyle = palette.mid;
+  ctx.lineWidth = Math.max(4, g.radius * 0.11);
+  for (let i = 0; i < g.spokes; i++) {
+    const sa = (i / g.spokes) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(sa) * g.hole, Math.sin(sa) * g.hole);
+    ctx.lineTo(Math.cos(sa) * (rimR + 2), Math.sin(sa) * (rimR + 2));
+    ctx.stroke();
+  }
+
+  // Center hub
+  ctx.beginPath();
+  ctx.arc(0, 0, g.hole * 1.15, 0, Math.PI * 2);
+  ctx.fillStyle = palette.hub;
+  ctx.fill();
+  ctx.strokeStyle = palette.stroke;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Jewel bearing pin
+  ctx.beginPath();
+  ctx.arc(0, 0, Math.max(3.5, g.hole * 0.36), 0, Math.PI * 2);
+  ctx.fillStyle = g.style === "gold" ? "#8f2d45" : "#2c241b";
+  ctx.fill();
+  ctx.strokeStyle = "#f2d89b";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawClockworkParts() {
+  // Subtle diagonal brass support struts linking upper & lower frames
+  ctx.save();
+  ctx.strokeStyle = "rgba(166, 128, 66, 0.32)";
+  ctx.lineWidth = 4;
+
+  ctx.beginPath();
+  ctx.moveTo(24, 96);
+  ctx.lineTo(130, 24);
+  ctx.moveTo(WIDTH - 24, 96);
+  ctx.lineTo(WIDTH - 130, 24);
+  ctx.moveTo(24, HEIGHT - 96);
+  ctx.lineTo(130, HEIGHT - 24);
+  ctx.moveTo(WIDTH - 24, HEIGHT - 96);
+  ctx.lineTo(WIDTH - 130, HEIGHT - 24);
+  ctx.stroke();
+
+  // Curved balance bridges on left and right
+  ctx.strokeStyle = "rgba(196, 154, 84, 0.38)";
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(70, 468);
+  ctx.quadraticCurveTo(85, 390, 145, 366);
+  ctx.moveTo(WIDTH - 70, 468);
+  ctx.quadraticCurveTo(WIDTH - 85, 390, WIDTH - 145, 366);
+  ctx.stroke();
+
+  // Vertical brass tension rods connecting lower platforms
+  ctx.strokeStyle = "rgba(138, 108, 62, 0.55)";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(155, 376);
+  ctx.lineTo(155, 468);
+  ctx.moveTo(805, 376);
+  ctx.lineTo(805, 468);
+  ctx.moveTo(375, 426);
+  ctx.lineTo(375, 468);
+  ctx.moveTo(585, 426);
+  ctx.lineTo(585, 468);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawPlatform(p) {
+  ctx.save();
+
+  // Shadow beneath platform
+  ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+  ctx.fillRect(p.x + 3, p.y + 5, p.w, p.h);
+
+  // Metallic plate gradient
+  const grad = ctx.createLinearGradient(p.x, p.y, p.x, p.y + p.h);
+  grad.addColorStop(0, "#4a4e57");
+  grad.addColorStop(0.28, "#2e3239");
+  grad.addColorStop(0.8, "#1f2228");
+  grad.addColorStop(1, "#14161a");
+
+  ctx.fillStyle = grad;
+  ctx.fillRect(p.x, p.y, p.w, p.h);
+
+  // Brass/bronze top trim strip
+  const trimColor = p.accent === "gold" ? "#e0bc6c" : p.accent === "brass" ? "#c89d54" : "#a87446";
+  ctx.fillStyle = trimColor;
+  ctx.fillRect(p.x, p.y, p.w, 4);
+
+  // Outer bevel border
+  ctx.strokeStyle = "rgba(217, 183, 120, 0.45)";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(p.x + 0.5, p.y + 0.5, p.w - 1, p.h - 1);
+
+  // Rivets
+  const spacing = p.w / (p.rivets + 1);
+  for (let i = 1; i <= p.rivets; i++) {
+    const rx = p.x + spacing * i;
+    const ry = p.y + p.h * 0.58;
+    ctx.beginPath();
+    ctx.arc(rx, ry, 2.5, 0, Math.PI * 2);
+    ctx.fillStyle = trimColor;
+    ctx.fill();
+    ctx.strokeStyle = "#1a140d";
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function drawFrameAndCorners() {
+  // Inner brass frame border (preserved from Phase 01)
+  ctx.strokeStyle = "rgba(196, 160, 96, 0.55)";
   ctx.lineWidth = 2;
   ctx.strokeRect(24, 24, WIDTH - 48, HEIGHT - 48);
 
-  // Game title
+  // Subtle second hairline
+  ctx.strokeStyle = "rgba(196, 160, 96, 0.22)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(32, 32, WIDTH - 64, HEIGHT - 64);
+
+  // Corner brass bolts
+  const corners = [
+    [36, 36],
+    [WIDTH - 36, 36],
+    [36, HEIGHT - 36],
+    [WIDTH - 36, HEIGHT - 36],
+  ];
+  for (const [cx, cy] of corners) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+    ctx.fillStyle = "#c89d54";
+    ctx.fill();
+    ctx.strokeStyle = "#3a2810";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(cx - 3.5, cy);
+    ctx.lineTo(cx + 3.5, cy);
+    ctx.strokeStyle = "#3a2810";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+}
+
+function drawTitle() {
+  // Soft dark plaque behind title so it stays crisp over rotating clockwork
+  ctx.save();
+  ctx.fillStyle = "rgba(16, 18, 22, 0.72)";
+  ctx.strokeStyle = "rgba(217, 183, 120, 0.5)";
+  ctx.lineWidth = 1.5;
+  const boxW = 540;
+  const boxH = 116;
+  const boxX = (WIDTH - boxW) / 2;
+  const boxY = HEIGHT / 2 - boxH / 2;
+  ctx.fillRect(boxX, boxY, boxW, boxH);
+  ctx.strokeRect(boxX, boxY, boxW, boxH);
+
+  // Game title (preserved from Phase 01)
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
@@ -32,6 +340,26 @@ function render() {
   ctx.fillStyle = "#a8b3c2";
   ctx.font = "600 26px Georgia, serif";
   ctx.fillText("G1412", WIDTH / 2, HEIGHT / 2 + 28);
+  ctx.restore();
+}
+
+function render() {
+  drawBackground();
+
+  // Draw rotating gears (background & midground)
+  for (const gear of gears) {
+    drawGear(gear);
+  }
+
+  drawClockworkParts();
+
+  // Draw metallic platforms
+  for (const platform of platforms) {
+    drawPlatform(platform);
+  }
+
+  drawFrameAndCorners();
+  drawTitle();
 }
 
 function gameLoop(timestamp) {
