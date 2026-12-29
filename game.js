@@ -99,6 +99,11 @@ window.addEventListener("keydown", (e) => {
       else manometer.targetPressure = 0;
     }
   }
+  if (gameState === "menu" && (key === "Enter" || key === " ")) {
+    e.preventDefault();
+    loadLevel(1);
+    return;
+  }
   if (gameState === "complete" && (key === "Enter" || key === " ")) {
     e.preventDefault();
     advanceToNextLevel();
@@ -394,6 +399,31 @@ function hitRect(mx, my, r) {
   return mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h;
 }
 
+// Pointer cursor feedback on interactive canvas buttons
+canvas.addEventListener("mousemove", (e) => {
+  const { mx, my } = getCanvasCoords(e);
+  let hovering = hitRect(mx, my, muteBtnRect);
+
+  if (gameState === "menu") {
+    hovering =
+      hovering ||
+      hitRect(mx, my, menuButtons.start) ||
+      hitRect(mx, my, menuButtons.howto) ||
+      hitRect(mx, my, menuButtons.lvl1) ||
+      hitRect(mx, my, menuButtons.lvl2) ||
+      hitRect(mx, my, menuButtons.lvl3) ||
+      hitRect(mx, my, menuButtons.lvl4);
+  } else if (gameState === "paused") {
+    hovering =
+      hovering ||
+      hitRect(mx, my, pauseButtons.resume) ||
+      hitRect(mx, my, pauseButtons.restart) ||
+      hitRect(mx, my, pauseButtons.menu);
+  }
+
+  canvas.style.cursor = hovering ? "pointer" : "default";
+});
+
 // Click on the buttons or left/right side of the manometer to adjust pressure
 canvas.addEventListener("click", (e) => {
   const { mx, my } = getCanvasCoords(e);
@@ -405,12 +435,25 @@ canvas.addEventListener("click", (e) => {
   }
 
   if (gameState === "menu") {
-    if (hitRect(mx, my, menuButtons.start)) loadLevel(1);
-    else if (hitRect(mx, my, menuButtons.howto)) gameState = "howto";
-    else if (hitRect(mx, my, menuButtons.lvl1)) loadLevel(1);
-    else if (hitRect(mx, my, menuButtons.lvl2)) loadLevel(2);
-    else if (hitRect(mx, my, menuButtons.lvl3)) loadLevel(3);
-    else if (hitRect(mx, my, menuButtons.lvl4)) loadLevel(4);
+    if (hitRect(mx, my, menuButtons.start)) {
+      loadLevel(1);
+      playGearClick();
+    } else if (hitRect(mx, my, menuButtons.howto)) {
+      gameState = "howto";
+      playGearClick();
+    } else if (hitRect(mx, my, menuButtons.lvl1)) {
+      loadLevel(1);
+      playGearClick();
+    } else if (hitRect(mx, my, menuButtons.lvl2)) {
+      loadLevel(2);
+      playGearClick();
+    } else if (hitRect(mx, my, menuButtons.lvl3)) {
+      loadLevel(3);
+      playGearClick();
+    } else if (hitRect(mx, my, menuButtons.lvl4)) {
+      loadLevel(4);
+      playGearClick();
+    }
     return;
   }
   if (gameState === "howto") {
