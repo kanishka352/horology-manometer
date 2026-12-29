@@ -2635,11 +2635,7 @@ function gameLoop(timestamp) {
   update(dt);
   render();
 
-  // Initialize Level 1 data, then open on the Main Menu (Phase 27)
-loadLevel(1);
-gameState = "menu";
-
-requestAnimationFrame(gameLoop);
+  requestAnimationFrame(gameLoop);
 }
 
 // Initialize Level 1 data, then open on the Main Menu (Phase 27)
