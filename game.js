@@ -577,10 +577,13 @@ function update(dt) {
     return;
   }
 
-  // Level 2 high-pressure finale: active slipping mainspring coil surge (Phase 20)
+  // Level 2 high-pressure finale: active slipping mainspring coil surge (Phase 20 & Phase 21)
   const levelCfg = LEVELS[currentLevel] || LEVELS[1];
   if (levelCfg.slippingCoils > 0) {
-    const surge = Math.sin(elapsed * levelCfg.coilFreq) * levelCfg.coilAmp * step;
+    // Combined primary + secondary harmonic surge for multi-section pressure balancing
+    const primarySurge = Math.sin(elapsed * levelCfg.coilFreq) * levelCfg.coilAmp;
+    const secondarySurge = Math.cos(elapsed * (levelCfg.coilFreq * 2.1)) * (levelCfg.coilAmp * 0.45);
+    const surge = (primarySurge + secondarySurge) * step;
     manometer.targetPressure = Math.max(-1.05, Math.min(1.05, manometer.targetPressure + surge));
   }
 
@@ -1592,16 +1595,22 @@ function drawPressureTanks() {
     ctx.roundRect(glassX, glassY, glassW, glassH, 4);
     ctx.stroke();
 
-    // Tank label & individual kPa readout
+    // Multi-section brass divider band inside tank (Upper / Lower chamber, Phase 21)
+    ctx.fillStyle = "#5a4220";
+    ctx.fillRect(t.x + 2, t.y + t.h / 2 - 2, t.w - 4, 4);
+
+    // Tank label & multi-section kPa readout
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#f4dca0";
     ctx.font = "bold 10px Georgia, serif";
     ctx.fillText(t.label, t.x + t.w / 2, t.y + 10);
 
-    ctx.fillStyle = manometer.isBalanced ? "#7cf2b4" : "#7be8ff";
-    ctx.font = "bold 11.5px monospace";
-    ctx.fillText(`${t.kpa} kPa`, t.x + t.w / 2, t.y + t.h - 10);
+    const upperKpa = Math.min(99, Math.max(0, Math.round(t.kpa * 1.06)));
+    const lowerKpa = Math.min(99, Math.max(0, Math.round(t.kpa * 0.94)));
+    ctx.fillStyle = upperKpa >= 82 ? "#ff7666" : manometer.isBalanced ? "#7cf2b4" : "#7be8ff";
+    ctx.font = "bold 9.5px monospace";
+    ctx.fillText(`U:${upperKpa} L:${lowerKpa}`, t.x + t.w / 2, t.y + t.h - 10);
 
     ctx.restore();
   }
