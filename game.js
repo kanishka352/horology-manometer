@@ -169,6 +169,8 @@ function loadLevel(levelNum) {
   player.y = 468;
   player.vx = 0;
   player.vy = 0;
+  player.slowTimer = 0;
+  player.hitCooldown = 0;
 }
 
 // HUD state (Phase 16)
@@ -313,6 +315,8 @@ const player = {
   state: "idle", // "idle" | "walk"
   walkCycle: 0,
   keyAngle: 0,
+  slowTimer: 0,   // Temporary movement slowdown after touching a coil (Phase 23)
+  hitCooldown: 0, // Brief invulnerability window for fair, predictable collisions
 };
 
 // Inner playable bounds (inside the brass frame border)
@@ -500,19 +504,24 @@ function update(dt) {
     shakeTime = Math.max(0, shakeTime - step);
   }
 
-  // Moving slipping mainspring coil hazards (Level 2, Phase 22)
+  // Moving slipping mainspring coil hazards (Level 2, Phase 22 & Phase 23)
+  if (player.slowTimer > 0) player.slowTimer = Math.max(0, player.slowTimer - step);
+  if (player.hitCooldown > 0) player.hitCooldown = Math.max(0, player.hitCooldown - step);
+
   if (currentLevel === 2) {
     for (const h of mainspringHazards) {
       h.x = h.baseX + Math.sin(elapsed * h.speed + h.phase) * h.range;
       h.angle += h.rotSpeed * step;
 
-      if (resolveCircleCollision(player, h.x, h.y, h.radius)) {
-        // Knockback & pressure disturbance on hazard contact
+      if (resolveCircleCollision(player, h.x, h.y, h.radius) && player.hitCooldown <= 0) {
+        // Fair, predictable collision response: brief slowdown + clean pushback
         const pushDir = player.x >= h.x ? 1 : -1;
-        player.vx = pushDir * 240;
-        player.vy = -120;
-        shakeTime = Math.max(shakeTime, 0.22);
-        manometer.pressureVel += pushDir * 0.45;
+        player.vx = pushDir * 165;
+        player.vy = -90;
+        player.slowTimer = 1.6;
+        player.hitCooldown = 0.65;
+        shakeTime = Math.max(shakeTime, 0.2);
+        manometer.pressureVel += pushDir * 0.32;
       }
     }
   }
@@ -654,9 +663,10 @@ function update(dt) {
     dirY /= mag;
   }
 
-  // Smooth acceleration toward target velocity (or friction toward 0)
-  const targetVx = dirX * player.speed;
-  const targetVy = dirY * player.speed;
+  // Smooth acceleration toward target velocity (slowed temporarily after coil touch, Phase 23)
+  const effectiveSpeed = player.slowTimer > 0 ? player.speed * 0.42 : player.speed;
+  const targetVx = dirX * effectiveSpeed;
+  const targetVy = dirY * effectiveSpeed;
   const rate = mag > 0 ? player.accel : player.friction;
   const maxDelta = rate * step;
 
@@ -1154,6 +1164,17 @@ function drawCharacter() {
   ctx.restore();
 
   ctx.restore();
+
+  // Visual indicator when temporarily slowed by a mainspring coil (Phase 23)
+  if (player.slowTimer > 0) {
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#ff9955";
+    ctx.font = "bold 10px monospace";
+    ctx.fillText("SLOWED", player.x, player.y - 62);
+    ctx.restore();
+  }
 }
 
 function drawManometer() {
