@@ -258,6 +258,15 @@ function loadLevel(levelNum) {
       h.angle = 0;
     }
   }
+
+  // Clear tick tracker & stuck input keys on restart (Phase 29)
+  lastTickSec = -1;
+  keys.left = false;
+  keys.right = false;
+  keys.up = false;
+  keys.down = false;
+  keys.q = false;
+  keys.e = false;
 }
 
 // HUD state (Phase 16)
@@ -411,9 +420,16 @@ canvas.addEventListener("click", (e) => {
 
   for (const btn of pressureButtons) {
     if (mx >= btn.x && mx <= btn.x + btn.w && my >= btn.y && my <= btn.y + btn.h) {
-      if (btn.id === "dec") manometer.targetPressure = Math.max(-1.05, manometer.targetPressure - 0.25);
-      else if (btn.id === "inc") manometer.targetPressure = Math.min(1.05, manometer.targetPressure + 0.25);
-      else manometer.targetPressure = 0;
+      if (btn.id === "dec") {
+        manometer.targetPressure = Math.max(-1.05, manometer.targetPressure - 0.25);
+        playPressureAdjust(-1);
+      } else if (btn.id === "inc") {
+        manometer.targetPressure = Math.min(1.05, manometer.targetPressure + 0.25);
+        playPressureAdjust(1);
+      } else {
+        manometer.targetPressure = 0;
+        playGearClick();
+      }
       return;
     }
   }
@@ -432,10 +448,11 @@ canvas.addEventListener("click", (e) => {
 
 // Mouse wheel adjusts pressure smoothly
 canvas.addEventListener("wheel", (e) => {
-  if (gameState === "failed") return;
+  if (gameState !== "playing") return;
   e.preventDefault();
   const delta = e.deltaY < 0 ? 0.1 : -0.1;
   manometer.targetPressure = Math.max(-1.05, Math.min(1.05, manometer.targetPressure + delta));
+  playPressureAdjust(delta);
 }, { passive: false });
 
 // Small mechanical explorer character (Phase 03 & Phase 04)
