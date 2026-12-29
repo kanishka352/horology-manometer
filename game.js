@@ -76,6 +76,11 @@ function getCanvasCoords(e) {
   };
 }
 
+// HUD state (Phase 16)
+let currentLevel = 1;
+const LEVEL_TIME_LIMIT = 120; // seconds
+let remainingTime = LEVEL_TIME_LIMIT;
+
 // Pressure safety limits & blowout failure state (Phase 11)
 const WARN_PRESSURE = 0.65;
 const MAX_PRESSURE = 0.96;
@@ -111,6 +116,7 @@ function resetGame() {
   blowoutTank = null;
   shakeTime = 0;
   blowoutParticles = [];
+  remainingTime = LEVEL_TIME_LIMIT;
   manometer.pressure = 0;
   manometer.pressureVel = 0;
   manometer.targetPressure = 0;
@@ -420,6 +426,11 @@ function update(dt) {
 
   if (gameState === "failed") {
     return;
+  }
+
+  // Real-time level countdown timer (Phase 16)
+  if (remainingTime > 0) {
+    remainingTime = Math.max(0, remainingTime - step);
   }
 
   // Interactive escapement-pallet manometer controls ([Q] / [E])
@@ -1653,6 +1664,96 @@ function drawMirrors() {
   }
 }
 
+function drawHUD() {
+  const leftKpa = Math.round(50 - manometer.pressure * 40);
+  const rightKpa = Math.round(50 + manometer.pressure * 40);
+  const deltaP = rightKpa - leftKpa;
+  const deltaSign = deltaP > 0 ? "+" : "";
+
+  const mins = Math.floor(remainingTime / 60);
+  const secs = Math.floor(remainingTime % 60);
+  const timeStr = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+
+  const linkedCount = getLinkedMirrorCount();
+  const progressDone = linkedCount + (manometer.isBalanced ? 1 : 0);
+  const progressPct = progressDone / 3;
+
+  ctx.save();
+
+  // Top translucent brass-bordered HUD bar
+  const hudX = 40;
+  const hudY = 30;
+  const hudW = WIDTH - 80;
+  const hudH = 38;
+
+  ctx.fillStyle = "rgba(14, 16, 20, 0.86)";
+  ctx.strokeStyle = "rgba(217, 183, 120, 0.55)";
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.roundRect(hudX, hudY, hudW, hudH, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textBaseline = "middle";
+  const midY = hudY + hudH / 2;
+
+  // Level
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#d9b778";
+  ctx.font = "bold 11px Georgia, serif";
+  ctx.fillText(`LVL ${String(currentLevel).padStart(2, "0")}`, hudX + 14, midY);
+
+  // Tank Pressures
+  ctx.fillStyle = Math.abs(manometer.pressure) >= WARN_PRESSURE ? "#ff7666" : "#7be8ff";
+  ctx.font = "bold 11px monospace";
+  ctx.fillText(`A:${leftKpa}kPa  B:${rightKpa}kPa`, hudX + 82, midY);
+
+  // Liquid Balance
+  ctx.fillStyle = manometer.isBalanced ? "#7cf2b4" : "#f0c46c";
+  ctx.fillText(
+    manometer.isBalanced ? "BALANCED (0)" : `ΔP:${deltaSign}${deltaP}`,
+    hudX + 258,
+    midY
+  );
+
+  // Switch Status
+  const m1 = mirrors[0];
+  const m2 = mirrors[1];
+  const m1Txt = `SW1:${m1.toggleOn ? "ON" : "OFF"} ${m1.steps * 45}°`;
+  const m2Txt = `SW2:${m2.toggleOn ? "ON" : "OFF"} ${m2.steps * 45}°`;
+  ctx.fillStyle = m1.steps === m1.targetStep ? "#7cf2b4" : "#b8d9e3";
+  ctx.fillText(m1Txt, hudX + 382, midY);
+  ctx.fillStyle = m2.steps === m2.targetStep ? "#7cf2b4" : "#b8d9e3";
+  ctx.fillText(m2Txt, hudX + 492, midY);
+
+  // Puzzle Progress bar
+  const barX = hudX + 610;
+  const barY = midY + 4;
+  const barW = 112;
+  const barH = 7;
+  ctx.fillStyle = "#d9b778";
+  ctx.font = "bold 9.5px monospace";
+  ctx.fillText(`PROGRESS ${progressDone}/3`, barX, midY - 7);
+
+  ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+  ctx.beginPath();
+  ctx.roundRect(barX, barY, barW, barH, 3);
+  ctx.fill();
+
+  ctx.fillStyle = progressDone === 3 ? "#7cf2b4" : "#5ee6ff";
+  ctx.beginPath();
+  ctx.roundRect(barX, barY, barW * progressPct, barH, 3);
+  ctx.fill();
+
+  // Remaining Time
+  ctx.textAlign = "right";
+  ctx.fillStyle = remainingTime <= 20 ? "#ff7666" : remainingTime <= 45 ? "#f0c46c" : "#f4dca0";
+  ctx.font = "bold 12px monospace";
+  ctx.fillText(`TIME ${timeStr}`, hudX + hudW - 14, midY);
+
+  ctx.restore();
+}
+
 function render() {
   ctx.save();
   if (shakeTime > 0) {
@@ -1687,6 +1788,7 @@ function render() {
   drawCharacter();
 
   drawFrameAndCorners();
+  drawHUD();
   drawTitle();
   drawBlowoutAndFailure();
   ctx.restore();
