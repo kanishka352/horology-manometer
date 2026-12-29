@@ -99,8 +99,8 @@ const LEVELS = {
     nodes: 2,
     tanks: 2,
     slippingCoils: 1, // Active oscillating pressure surge in Level 2
-    coilAmp: 0.14,    // Gentle, achievable pressure drift amplitude
-    coilFreq: 0.55,   // Slow oscillation speed (rad/s)
+    coilAmp: 0.17,    // Slightly stronger yet achievable pressure drift
+    coilFreq: 0.72,   // Faster oscillation speed (rad/s)
     timeLimit: 90,
     startPressure: -0.52,
     mirrorStart: [2, 2, 2, 2],
@@ -513,14 +513,14 @@ function update(dt) {
     shakeTime = Math.max(0, shakeTime - step);
   }
 
-  // Moving slipping mainspring coil hazards (Level 2, Phase 22 & Phase 23)
+  // Moving slipping mainspring coil hazards (Level 2, Phase 22, 23 & 25)
   if (player.slowTimer > 0) player.slowTimer = Math.max(0, player.slowTimer - step);
   if (player.hitCooldown > 0) player.hitCooldown = Math.max(0, player.hitCooldown - step);
 
   if (currentLevel === 2) {
     for (const h of mainspringHazards) {
-      h.x = h.baseX + Math.sin(elapsed * h.speed + h.phase) * h.range;
-      h.angle += h.rotSpeed * step;
+      h.x = h.baseX + Math.sin(elapsed * (h.speed * 1.15) + h.phase) * h.range;
+      h.angle += h.rotSpeed * 1.15 * step;
 
       if (resolveCircleCollision(player, h.x, h.y, h.radius) && player.hitCooldown <= 0) {
         // Fair, predictable collision response: brief slowdown + clean pushback
@@ -565,9 +565,15 @@ function update(dt) {
     return;
   }
 
-  // Real-time level countdown timer (Phase 16)
+  // Real-time level countdown timer with timeout failure (Phase 16 & Phase 25)
   if (remainingTime > 0) {
     remainingTime = Math.max(0, remainingTime - step);
+    if (remainingTime === 0) {
+      gameState = "failed";
+      blowoutTank = "TIME EXPIRED";
+      shakeTime = 0.45;
+      return;
+    }
   }
 
   // Interactive escapement-pallet manometer controls ([Q] / [E])
@@ -1717,7 +1723,13 @@ function drawBlowoutAndFailure() {
 
   ctx.fillStyle = "#f4dca0";
   ctx.font = "16px Georgia, serif";
-  ctx.fillText(`${blowoutTank} exceeded the safe pressure limit.`, WIDTH / 2, boxY + 86);
+  ctx.fillText(
+    blowoutTank === "TIME EXPIRED"
+      ? "Time ran out before the chamber stabilized."
+      : `${blowoutTank} exceeded the safe pressure limit.`,
+    WIDTH / 2,
+    boxY + 86
+  );
 
   ctx.fillStyle = "#7be8ff";
   ctx.font = "bold 14px monospace";
@@ -2115,6 +2127,32 @@ function drawLevelComplete() {
   ctx.restore();
 }
 
+function drawWarningVignette() {
+  if (gameState !== "playing") return;
+
+  const isPressureDanger = Math.abs(manometer.pressure) >= WARN_PRESSURE;
+  const isTimeLow = remainingTime <= 15;
+  if (!isPressureDanger && !isTimeLow) return;
+
+  const pulse = 0.5 + 0.5 * Math.sin(elapsed * (isPressureDanger ? 10 : 6));
+  const alpha = (isPressureDanger ? 0.22 : 0.14) * pulse;
+
+  ctx.save();
+  const vig = ctx.createRadialGradient(
+    WIDTH / 2,
+    HEIGHT / 2,
+    WIDTH * 0.25,
+    WIDTH / 2,
+    HEIGHT / 2,
+    WIDTH * 0.62
+  );
+  vig.addColorStop(0, "rgba(255, 60, 40, 0)");
+  vig.addColorStop(1, `rgba(255, 60, 40, ${alpha})`);
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  ctx.restore();
+}
+
 function render() {
   ctx.save();
   if (shakeTime > 0) {
@@ -2152,6 +2190,7 @@ function render() {
   drawCharacter();
 
   drawFrameAndCorners();
+  drawWarningVignette();
   drawHUD();
   drawGuidanceHints();
   drawTitle();
