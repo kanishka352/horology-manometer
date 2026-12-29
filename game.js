@@ -19,9 +19,17 @@ window.addEventListener("keydown", (e) => {
   if (key === "ArrowDown" || key === "s" || key === "S") keys.down = true;
   if (key === "q" || key === "Q" || key === "-" || key === "_") keys.q = true;
   if (key === "e" || key === "E" || key === "=" || key === "+") keys.e = true;
+  if (key === "Escape") {
+    if (gameState === "playing") gameState = "paused";
+    else if (gameState === "paused") gameState = "playing";
+    else if (gameState === "howto") gameState = "menu";
+    return;
+  }
   if (key === "r" || key === "R") {
-    if (gameState === "failed" || gameState === "complete") resetGame();
-    else manometer.targetPressure = 0;
+    if (gameState === "failed" || gameState === "complete" || gameState === "paused" || gameState === "playing") {
+      if (gameState !== "playing") resetGame();
+      else manometer.targetPressure = 0;
+    }
   }
   if (gameState === "complete" && (key === "Enter" || key === " ")) {
     e.preventDefault();
@@ -173,6 +181,14 @@ function loadLevel(levelNum) {
   player.vy = 0;
   player.slowTimer = 0;
   player.hitCooldown = 0;
+
+  // Reset moving mainspring coils cleanly (Phase 27)
+  if (typeof mainspringHazards !== "undefined") {
+    for (const h of mainspringHazards) {
+      h.x = h.baseX;
+      h.angle = 0;
+    }
+  }
 }
 
 // HUD state (Phase 16)
@@ -254,19 +270,53 @@ function rotateMirror(index) {
   manometer.targetPressure = Math.max(-1.05, Math.min(1.05, manometer.targetPressure + m.valveNudge));
 }
 
+// Main Menu / Pause / How-to-Play button rects (Phase 27)
+const menuButtons = {
+  start: { x: WIDTH / 2 - 120, y: 215, w: 240, h: 38, label: "▶ Start Game" },
+  howto: { x: WIDTH / 2 - 120, y: 263, w: 240, h: 36, label: "? How to Play" },
+  lvl1: { x: WIDTH / 2 - 120, y: 312, w: 114, h: 34, label: "Level 1" },
+  lvl2: { x: WIDTH / 2 + 6, y: 312, w: 114, h: 34, label: "Level 2" },
+};
+const pauseButtons = {
+  resume: { x: WIDTH / 2 - 110, y: 222, w: 220, h: 36, label: "▶ Resume [ESC]" },
+  restart: { x: WIDTH / 2 - 110, y: 268, w: 220, h: 36, label: "↻ Restart [R]" },
+  menu: { x: WIDTH / 2 - 110, y: 314, w: 220, h: 36, label: "⌂ Main Menu" },
+};
+
+function hitRect(mx, my, r) {
+  return mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h;
+}
+
 // Click on the buttons or left/right side of the manometer to adjust pressure
 canvas.addEventListener("click", (e) => {
+  const { mx, my } = getCanvasCoords(e);
+
+  if (gameState === "menu") {
+    if (hitRect(mx, my, menuButtons.start)) loadLevel(1);
+    else if (hitRect(mx, my, menuButtons.howto)) gameState = "howto";
+    else if (hitRect(mx, my, menuButtons.lvl1)) loadLevel(1);
+    else if (hitRect(mx, my, menuButtons.lvl2)) loadLevel(2);
+    return;
+  }
+  if (gameState === "howto") {
+    gameState = "menu";
+    return;
+  }
+  if (gameState === "paused") {
+    if (hitRect(mx, my, pauseButtons.resume)) gameState = "playing";
+    else if (hitRect(mx, my, pauseButtons.restart)) resetGame();
+    else if (hitRect(mx, my, pauseButtons.menu)) gameState = "menu";
+    return;
+  }
   if (gameState === "failed") {
     resetGame();
     return;
   }
   if (gameState === "complete") {
-    const { mx } = getCanvasCoords(e);
     if (mx < WIDTH / 2 - 20) resetGame();
     else advanceToNextLevel();
     return;
   }
-  const { mx, my } = getCanvasCoords(e);
 
   // Check active mirror toggle switches (Phase 13 & Phase 24)
   for (let i = 0; i < mirrors.length; i++) {
@@ -563,7 +613,7 @@ function update(dt) {
     if (pt.life <= 0) successParticles.splice(i, 1);
   }
 
-  if (gameState === "failed" || gameState === "complete") {
+  if (gameState === "failed" || gameState === "complete" || gameState === "menu" || gameState === "howto" || gameState === "paused") {
     return;
   }
 
@@ -2234,6 +2284,109 @@ function drawWarningVignette() {
   ctx.restore();
 }
 
+function drawMenuButton(b, accent = "#d9b778", fill = "rgba(38, 30, 18, 0.94)") {
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.roundRect(b.x, b.y, b.w, b.h, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#f4dca0";
+  ctx.font = "bold 13px monospace";
+  ctx.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2 + 0.5);
+}
+
+function drawMenuAndPauseOverlays() {
+  if (gameState === "menu") {
+    ctx.save();
+    ctx.fillStyle = "rgba(10, 12, 16, 0.72)";
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    ctx.fillStyle = "rgba(20, 18, 16, 0.94)";
+    ctx.strokeStyle = "#d9b778";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.roundRect(WIDTH / 2 - 210, 118, 420, 268, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#f4dca0";
+    ctx.font = "bold 28px Georgia, serif";
+    ctx.fillText("Horology Manometer", WIDTH / 2, 158);
+    ctx.fillStyle = "#7be8ff";
+    ctx.font = "bold 14px monospace";
+    ctx.fillText("G1412  •  CLOCKWORK SIMULATION", WIDTH / 2, 186);
+
+    drawMenuButton(menuButtons.start, "#7cf2b4", "rgba(32, 72, 54, 0.95)");
+    drawMenuButton(menuButtons.howto);
+    drawMenuButton(menuButtons.lvl1, "#7be8ff");
+    drawMenuButton(menuButtons.lvl2, "#ff9955");
+    ctx.restore();
+  } else if (gameState === "howto") {
+    ctx.save();
+    ctx.fillStyle = "rgba(10, 12, 16, 0.8)";
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    ctx.fillStyle = "rgba(20, 18, 16, 0.96)";
+    ctx.strokeStyle = "#7be8ff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(WIDTH / 2 - 260, 128, 520, 266, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#7be8ff";
+    ctx.font = "bold 22px Georgia, serif";
+    ctx.fillText("How to Play", WIDTH / 2, 162);
+
+    ctx.fillStyle = "#f4dca0";
+    ctx.font = "13px monospace";
+    const lines = [
+      "WASD / Arrows : Move mechanical explorer",
+      "[Q]/[−] & [E]/[+] / Scroll : Adjust U-tube pressure",
+      "[R] : Equalize / Reset current level",
+      "[1][2] (Lvl 1) & [3][4] (Lvl 2) : Rotate mirrors 45°",
+      "Avoid red slipping coils in Level 2 (slows movement)",
+      "[ESC] : Pause / Resume   •   Click anywhere to go back",
+    ];
+    lines.forEach((line, idx) => {
+      ctx.fillText(line, WIDTH / 2, 206 + idx * 27);
+    });
+    ctx.restore();
+  } else if (gameState === "paused") {
+    ctx.save();
+    ctx.fillStyle = "rgba(10, 12, 16, 0.72)";
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    ctx.fillStyle = "rgba(20, 18, 16, 0.95)";
+    ctx.strokeStyle = "#d9b778";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.roundRect(WIDTH / 2 - 170, 152, 340, 226, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#f4dca0";
+    ctx.font = "bold 26px Georgia, serif";
+    ctx.fillText("PAUSED", WIDTH / 2, 190);
+
+    drawMenuButton(pauseButtons.resume, "#7cf2b4", "rgba(32, 72, 54, 0.95)");
+    drawMenuButton(pauseButtons.restart, "#7be8ff");
+    drawMenuButton(pauseButtons.menu);
+    ctx.restore();
+  }
+}
+
 function render() {
   ctx.save();
   if (shakeTime > 0) {
@@ -2277,6 +2430,7 @@ function render() {
   drawTitle();
   drawLevelComplete();
   drawBlowoutAndFailure();
+  drawMenuAndPauseOverlays();
   ctx.restore();
 }
 
@@ -2290,13 +2444,15 @@ function gameLoop(timestamp) {
   update(dt);
   render();
 
-  // Initialize Level 1 on startup (Phase 17)
+  // Initialize Level 1 data, then open on the Main Menu (Phase 27)
 loadLevel(1);
+gameState = "menu";
 
 requestAnimationFrame(gameLoop);
 }
 
-// Initialize Level 1 on startup (Phase 17)
+// Initialize Level 1 data, then open on the Main Menu (Phase 27)
 loadLevel(1);
+gameState = "menu";
 
 requestAnimationFrame(gameLoop);
