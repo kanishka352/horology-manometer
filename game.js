@@ -48,6 +48,8 @@ const manometer = {
   palletAngle: 0,    // Current rocking angle of the escapement pallet fork
   wavePhase: 0,      // Animated meniscus wave phase
   flowOffset: 0,     // Scroll offset for animated flow inside the U-tube
+  isBalanced: true,  // True when both U-tube columns are equalized
+  balanceGlow: 1,    // Smoothly animated visual feedback intensity (0..1)
 };
 
 // On-screen brass buttons for mouse pressure control (Phase 08)
@@ -322,6 +324,16 @@ function update(dt) {
   const flowSpeed = Math.abs(manometer.pressureVel);
   manometer.wavePhase += step * (3.2 + flowSpeed * 9.0);
   manometer.flowOffset += manometer.pressureVel * step * 68;
+
+  // Pressure equalization detection & subtle settle near equilibrium (Phase 09)
+  const nearTarget = Math.abs(manometer.targetPressure) <= 0.06;
+  if (!keys.q && !keys.e && nearTarget) {
+    manometer.targetPressure *= Math.max(0, 1 - step * 3.5);
+  }
+  manometer.isBalanced =
+    Math.abs(manometer.pressure) <= 0.04 && Math.abs(manometer.pressureVel) <= 0.14;
+  const targetGlow = manometer.isBalanced ? 1 : 0;
+  manometer.balanceGlow += (targetGlow - manometer.balanceGlow) * Math.min(1, step * 6);
 
   const idleTick = Math.sin(elapsed * 2.4) * 0.035;
   manometer.palletAngle = manometer.pressure * 0.36 + idleTick;
@@ -858,14 +870,23 @@ function drawManometer() {
 
   ctx.save();
 
-  // Subtle brass backing plate for clarity
-  ctx.fillStyle = "rgba(18, 20, 24, 0.72)";
-  ctx.strokeStyle = "rgba(217, 183, 120, 0.48)";
-  ctx.lineWidth = 1.5;
+  // Subtle brass backing plate (glows emerald-gold when balanced)
+  const gAlpha = manometer.balanceGlow;
+  ctx.fillStyle = "rgba(18, 20, 24, 0.76)";
+  ctx.strokeStyle = gAlpha > 0.15
+    ? `rgba(110, 232, 168, ${0.45 + gAlpha * 0.45})`
+    : "rgba(217, 183, 120, 0.48)";
+  ctx.lineWidth = gAlpha > 0.15 ? 2.2 : 1.5;
   ctx.beginPath();
   ctx.roundRect(cx - 126, topY - 40, 252, tubeH + 88, 8);
   ctx.fill();
+  if (gAlpha > 0.1) {
+    ctx.shadowColor = `rgba(92, 232, 162, ${gAlpha * 0.55})`;
+    ctx.shadowBlur = 16;
+  }
   ctx.stroke();
+  ctx.shadowColor = "transparent";
+  ctx.shadowBlur = 0;
 
   // Bottom U-tube connecting manifold (brass + glass fluid channel)
   ctx.strokeStyle = "#b88d44";
@@ -1059,12 +1080,27 @@ function drawManometer() {
     ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + btn.h / 2 + 0.5);
   }
 
+  // Balanced status badge above the pallet fork (Phase 09)
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  if (manometer.isBalanced) {
+    ctx.fillStyle = "#7cf2b4";
+    ctx.font = "bold 11px Georgia, serif";
+    ctx.fillText("● BALANCED", cx, topY - 28);
+  } else {
+    ctx.fillStyle = "rgba(240, 196, 108, 0.85)";
+    ctx.font = "bold 10.5px Georgia, serif";
+    ctx.fillText("○ UNBALANCED", cx, topY - 28);
+  }
+  ctx.restore();
+
   // Differential pressure & control hint
   const deltaP = rightKpa - leftKpa;
   const deltaSign = deltaP > 0 ? "+" : "";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = "rgba(123, 232, 255, 0.88)";
+  ctx.fillStyle = manometer.isBalanced ? "#7cf2b4" : "rgba(123, 232, 255, 0.88)";
   ctx.font = "bold 11px monospace";
   ctx.fillText(`ΔP: ${deltaSign}${deltaP} kPa`, cx, bottomY + 12);
 
