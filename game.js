@@ -210,6 +210,12 @@ function resetGame() {
   loadLevel(currentLevel);
 }
 
+// Moving slipping mainspring coil hazards for Level 2 (Phase 22)
+const mainspringHazards = [
+  { baseX: 350, y: 318, x: 350, range: 115, speed: 1.35, radius: 22, angle: 0, rotSpeed: 4.2, phase: 0 },
+  { baseX: 610, y: 262, x: 610, range: 105, speed: 1.6, radius: 20, angle: 0, rotSpeed: -4.8, phase: Math.PI },
+];
+
 // Interactive Mirror Panels & Functional Toggle Switches (Phase 13, 14 & 15)
 const ORIENTATIONS = ["E", "SE", "S", "SW", "W", "NW", "N", "NE"];
 const mirrors = [
@@ -492,6 +498,23 @@ function update(dt) {
 
   if (shakeTime > 0) {
     shakeTime = Math.max(0, shakeTime - step);
+  }
+
+  // Moving slipping mainspring coil hazards (Level 2, Phase 22)
+  if (currentLevel === 2) {
+    for (const h of mainspringHazards) {
+      h.x = h.baseX + Math.sin(elapsed * h.speed + h.phase) * h.range;
+      h.angle += h.rotSpeed * step;
+
+      if (resolveCircleCollision(player, h.x, h.y, h.radius)) {
+        // Knockback & pressure disturbance on hazard contact
+        const pushDir = player.x >= h.x ? 1 : -1;
+        player.vx = pushDir * 240;
+        player.vy = -120;
+        shakeTime = Math.max(shakeTime, 0.22);
+        manometer.pressureVel += pushDir * 0.45;
+      }
+    }
   }
 
   // Smoothly animate mirror panel rotations & switch flash (Phase 13 & Phase 14)
@@ -1670,6 +1693,58 @@ function drawBlowoutAndFailure() {
   ctx.restore();
 }
 
+function drawMainspringHazards() {
+  if (currentLevel !== 2) return;
+
+  for (const h of mainspringHazards) {
+    ctx.save();
+    ctx.translate(h.x, h.y);
+
+    // Visible glowing collision area ring
+    const pulse = 0.55 + 0.45 * Math.sin(elapsed * 8 + h.phase);
+    ctx.strokeStyle = `rgba(255, 102, 72, ${0.42 + pulse * 0.35})`;
+    ctx.fillStyle = `rgba(255, 72, 48, ${0.08 + pulse * 0.08})`;
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.arc(0, 0, h.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Rotating spiral mainspring coil
+    ctx.rotate(h.angle);
+    ctx.strokeStyle = "#d9915c";
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    for (let t = 0; t < 16; t += 0.2) {
+      const r = 2.5 + t * 1.02;
+      const px = Math.cos(t) * r;
+      const py = Math.sin(t) * r;
+      if (t === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    // Hot inner highlight
+    ctx.strokeStyle = "#ffd18a";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // Center steel arbor pin
+    ctx.fillStyle = "#ff5b4d";
+    ctx.strokeStyle = "#2b1d0c";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+  }
+}
+
 function drawMirrors() {
   for (const m of mirrors) {
     const isLinked = m.steps === m.targetStep;
@@ -2031,6 +2106,9 @@ function render() {
 
   // Draw interactive escapement-pallet manometer
   drawManometer();
+
+  // Draw moving slipping mainspring coil hazards (Level 2)
+  drawMainspringHazards();
 
   // Draw metallic platforms
   for (const platform of platforms) {
