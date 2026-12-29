@@ -261,7 +261,9 @@ canvas.addEventListener("click", (e) => {
     return;
   }
   if (gameState === "complete") {
-    advanceToNextLevel();
+    const { mx } = getCanvasCoords(e);
+    if (mx < WIDTH / 2 - 20) resetGame();
+    else advanceToNextLevel();
     return;
   }
   const { mx, my } = getCanvasCoords(e);
@@ -1677,6 +1679,13 @@ function drawPressureTanks() {
   }
 }
 
+function calculateScore() {
+  const timeBonus = Math.round(remainingTime * 10);
+  const mirrorBonus = getLinkedMirrorCount() * 250;
+  const balanceBonus = manometer.isBalanced ? 300 : 0;
+  return timeBonus + mirrorBonus + balanceBonus;
+}
+
 function drawBlowoutAndFailure() {
   // Draw blowout steam & spark particles
   for (const pt of blowoutParticles) {
@@ -1698,16 +1707,21 @@ function drawBlowoutAndFailure() {
 
   if (gameState !== "failed") return;
 
+  const totalMirrors = getActiveMirrors().length;
+  const linkedCount = getLinkedMirrorCount();
+  const score = calculateScore();
+  const safetyStatus = blowoutTank === "TIME EXPIRED" ? "TIMEOUT" : "BLOWOUT";
+
   ctx.save();
-  ctx.fillStyle = "rgba(18, 8, 8, 0.72)";
+  ctx.fillStyle = "rgba(18, 8, 8, 0.78)";
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-  const boxW = 460;
-  const boxH = 152;
+  const boxW = 490;
+  const boxH = 228;
   const boxX = (WIDTH - boxW) / 2;
   const boxY = (HEIGHT - boxH) / 2;
 
-  ctx.fillStyle = "rgba(28, 12, 12, 0.94)";
+  ctx.fillStyle = "rgba(28, 12, 12, 0.96)";
   ctx.strokeStyle = "#ff5b4d";
   ctx.lineWidth = 2.5;
   ctx.beginPath();
@@ -1718,22 +1732,55 @@ function drawBlowoutAndFailure() {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#ff7666";
-  ctx.font = "bold 30px Georgia, serif";
-  ctx.fillText("⚠ PRESSURE BLOWOUT", WIDTH / 2, boxY + 46);
+  ctx.font = "bold 28px Georgia, serif";
+  ctx.fillText(
+    blowoutTank === "TIME EXPIRED" ? "⏱ GAME OVER — TIME UP" : "⚠ GAME OVER — BLOWOUT",
+    WIDTH / 2,
+    boxY + 38
+  );
 
   ctx.fillStyle = "#f4dca0";
-  ctx.font = "16px Georgia, serif";
+  ctx.font = "14px Georgia, serif";
   ctx.fillText(
     blowoutTank === "TIME EXPIRED"
       ? "Time ran out before the chamber stabilized."
       : `${blowoutTank} exceeded the safe pressure limit.`,
     WIDTH / 2,
-    boxY + 86
+    boxY + 72
   );
 
+  // Score, safety status & completed objectives (Phase 26)
+  ctx.font = "bold 13px monospace";
   ctx.fillStyle = "#7be8ff";
-  ctx.font = "bold 14px monospace";
-  ctx.fillText("Press [R] or Click Anywhere to Restart", WIDTH / 2, boxY + 122);
+  ctx.fillText(`FINAL SCORE: ${score}`, WIDTH / 2, boxY + 104);
+
+  ctx.fillStyle = "#ff7666";
+  ctx.fillText(`PRESSURE SAFETY: ${safetyStatus}`, WIDTH / 2, boxY + 128);
+
+  ctx.fillStyle = "#d9b778";
+  ctx.font = "12px monospace";
+  ctx.fillText(
+    `OBJECTIVES: Balance ${manometer.isBalanced ? "✓" : "✗"}  •  Mirrors ${linkedCount}/${totalMirrors}`,
+    WIDTH / 2,
+    boxY + 152
+  );
+
+  // Retry button
+  const btnW = 160;
+  const btnH = 34;
+  const btnX = (WIDTH - btnW) / 2;
+  const btnY = boxY + 178;
+  ctx.fillStyle = "rgba(110, 36, 30, 0.95)";
+  ctx.strokeStyle = "#ff7666";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.roundRect(btnX, btnY, btnW, btnH, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#fff2ef";
+  ctx.font = "bold 13px monospace";
+  ctx.fillText("↻ Retry [R]", WIDTH / 2, btnY + btnH / 2 + 0.5);
   ctx.restore();
 }
 
@@ -2087,41 +2134,75 @@ function drawLevelComplete() {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#7cf2b4";
-  ctx.font = "bold 30px Georgia, serif";
+  ctx.font = "bold 28px Georgia, serif";
   ctx.fillText(
-    currentLevel >= 2 ? "★ FINALE COMPLETE" : `★ LEVEL ${currentLevel} COMPLETE`,
+    currentLevel >= 2 ? "★ VICTORY — FINALE COMPLETE" : `★ LEVEL ${currentLevel} COMPLETE`,
     WIDTH / 2,
-    boxY + 46
+    boxY + 22
   );
+
+  const totalMirrors = getActiveMirrors().length;
+  const linkedCount = getLinkedMirrorCount();
+  const score = calculateScore();
 
   ctx.fillStyle = "#f4dca0";
-  ctx.font = "15px Georgia, serif";
+  ctx.font = "14px Georgia, serif";
   ctx.fillText(
     currentLevel >= 2
-      ? "Master horologist! Tanks balanced & mirrors aligned."
+      ? "Master horologist! Both tanks safe & all mirrors aligned."
       : "Both linked tanks stabilized at safe pressure!",
     WIDTH / 2,
-    boxY + 86
+    boxY + 54
   );
 
-  // Continue / Play Again button
-  const btnW = 240;
+  ctx.font = "bold 13px monospace";
+  ctx.fillStyle = "#7be8ff";
+  ctx.fillText(`FINAL SCORE: ${score}`, WIDTH / 2, boxY + 80);
+
+  ctx.fillStyle = "#7cf2b4";
+  ctx.fillText("PRESSURE SAFETY: SAFE", WIDTH / 2, boxY + 100);
+
+  ctx.fillStyle = "#d9b778";
+  ctx.font = "11.5px monospace";
+  ctx.fillText(
+    `OBJECTIVES: Balance ✓  •  Mirrors ${linkedCount}/${totalMirrors}`,
+    WIDTH / 2,
+    boxY + 118
+  );
+
+  // Retry & Continue / Play Again buttons (Phase 26)
+  const retryW = 140;
+  const contW = 210;
   const btnH = 34;
-  const btnX = (WIDTH - btnW) / 2;
-  const btnY = boxY + 112;
+  const btnY = boxY + 132;
+  const retryX = WIDTH / 2 - (retryW + contW + 14) / 2;
+  const contX = retryX + retryW + 14;
+
+  ctx.fillStyle = "rgba(44, 34, 20, 0.95)";
+  ctx.strokeStyle = "#d9b778";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(retryX, btnY, retryW, btnH, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#f4dca0";
+  ctx.font = "bold 12px monospace";
+  ctx.fillText("↻ Retry [R]", retryX + retryW / 2, btnY + btnH / 2 + 0.5);
+
   ctx.fillStyle = "rgba(42, 92, 68, 0.95)";
   ctx.strokeStyle = "#7cf2b4";
   ctx.lineWidth = 1.6;
   ctx.beginPath();
-  ctx.roundRect(btnX, btnY, btnW, btnH, 6);
+  ctx.roundRect(contX, btnY, contW, btnH, 6);
   ctx.fill();
   ctx.stroke();
 
   ctx.fillStyle = "#eefef6";
-  ctx.font = "bold 13px monospace";
+  ctx.font = "bold 12px monospace";
   ctx.fillText(
-    currentLevel >= 2 ? "Play Again (Level 1) ▶" : "Continue to Level 2 ▶",
-    WIDTH / 2,
+    currentLevel >= 2 ? "Play Again (Lvl 1) ▶" : "Continue to Lvl 2 ▶",
+    contX + contW / 2,
     btnY + btnH / 2 + 0.5
   );
   ctx.restore();
