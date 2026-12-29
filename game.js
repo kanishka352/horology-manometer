@@ -7,6 +7,32 @@ const HEIGHT = 540;
 let lastTime = 0;
 let elapsed = 0;
 
+// Input state for character preview/movement
+const keys = { left: false, right: false };
+
+window.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = true;
+  if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = true;
+});
+
+window.addEventListener("keyup", (e) => {
+  if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = false;
+  if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = false;
+});
+
+// Small mechanical explorer character (Phase 03)
+const player = {
+  x: 480,
+  y: 468, // Stands on the top edge of the main lower platform
+  width: 28,
+  height: 44,
+  speed: 145,
+  facing: 1, // 1 = right, -1 = left
+  state: "idle", // "idle" | "walk"
+  walkCycle: 0,
+  keyAngle: 0,
+};
+
 // Pocketwatch interior gear layout (background and midground layers)
 const gears = [
   // Deep background bronze gears
@@ -49,6 +75,30 @@ const GEAR_PALETTES = {
 
 function update(dt) {
   elapsed += dt;
+
+  // Clamp dt to keep animations smooth after tab switches
+  const step = Math.min(dt, 0.05);
+
+  // Horizontal movement along the main lower platform
+  let moveDir = 0;
+  if (keys.left) moveDir -= 1;
+  if (keys.right) moveDir += 1;
+
+  if (moveDir !== 0) {
+    player.state = "walk";
+    player.facing = moveDir;
+    player.x += moveDir * player.speed * step;
+    player.walkCycle += step * 11;
+    player.keyAngle += step * 6.5;
+
+    // Keep character within the main lower platform bounds
+    const minX = 96;
+    const maxX = 864;
+    player.x = Math.max(minX, Math.min(maxX, player.x));
+  } else {
+    player.state = "idle";
+    player.keyAngle += step * 1.4;
+  }
 }
 
 function drawBackground() {
@@ -343,6 +393,175 @@ function drawTitle() {
   ctx.restore();
 }
 
+function drawCharacter() {
+  const isWalking = player.state === "walk";
+  const bob = isWalking
+    ? Math.abs(Math.sin(player.walkCycle)) * -3.5
+    : Math.sin(elapsed * 3.2) * 1.6;
+  const legSwing = isWalking ? Math.sin(player.walkCycle) * 7 : 0;
+  const armSwing = isWalking ? -Math.sin(player.walkCycle) * 6 : Math.sin(elapsed * 3.2) * 1.2;
+  const eyePulse = 0.78 + Math.sin(elapsed * 5.0) * 0.22;
+
+  ctx.save();
+  ctx.translate(player.x, player.y);
+
+  // Soft contact shadow on the metallic platform
+  ctx.fillStyle = "rgba(0, 0, 0, 0.52)";
+  ctx.beginPath();
+  ctx.ellipse(0, 2, isWalking ? 13 : 14, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Subtle rim aura so the small character stays crisp against dark clockwork
+  const aura = ctx.createRadialGradient(0, -24 + bob, 4, 0, -24 + bob, 32);
+  aura.addColorStop(0, "rgba(116, 224, 240, 0.16)");
+  aura.addColorStop(1, "rgba(116, 224, 240, 0)");
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(0, -24 + bob, 32, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.scale(player.facing, 1);
+
+  // Wind-up brass key on the back
+  ctx.save();
+  ctx.translate(-12, -22 + bob);
+  const keyScaleY = Math.cos(player.keyAngle);
+  ctx.strokeStyle = "#f2d68d";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(-8, 0);
+  ctx.stroke();
+
+  ctx.scale(1, Math.max(0.25, Math.abs(keyScaleY)));
+  ctx.beginPath();
+  ctx.arc(-11, -4, 3.6, 0, Math.PI * 2);
+  ctx.arc(-11, 4, 3.6, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // Back leg
+  ctx.save();
+  ctx.translate(-4, -13 + bob * 0.4);
+  ctx.rotate(-legSwing * 0.09);
+  ctx.fillStyle = "#8a6835";
+  ctx.fillRect(-3, 0, 6, 11);
+  ctx.fillStyle = "#d9b778";
+  ctx.fillRect(-3.5, 9, 8.5, 4);
+  ctx.strokeStyle = "#2b1d0c";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(-3, 0, 6, 11);
+  ctx.restore();
+
+  // Front leg
+  ctx.save();
+  ctx.translate(4, -13 + bob * 0.4);
+  ctx.rotate(legSwing * 0.09);
+  ctx.fillStyle = "#c89d54";
+  ctx.fillRect(-3, 0, 6, 11);
+  ctx.fillStyle = "#f0d494";
+  ctx.fillRect(-3, 9, 9, 4);
+  ctx.strokeStyle = "#2b1d0c";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(-3, 0, 6, 11);
+  ctx.restore();
+
+  // Torso (riveted brass & steel chassis)
+  const torsoGrad = ctx.createLinearGradient(-11, -30 + bob, 11, -12 + bob);
+  torsoGrad.addColorStop(0, "#f2d89b");
+  torsoGrad.addColorStop(0.5, "#c89d54");
+  torsoGrad.addColorStop(1, "#7d5b24");
+  ctx.fillStyle = torsoGrad;
+  ctx.strokeStyle = "#261a0a";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(-11, -30 + bob, 22, 18, 4);
+  ctx.fill();
+  ctx.stroke();
+
+  // Miniature chest manometer gauge
+  ctx.fillStyle = "#f4efe2";
+  ctx.beginPath();
+  ctx.arc(2, -21 + bob, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#3a2810";
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  // Gauge needle (sweeps slightly faster when walking)
+  const needleAngle = -0.8 + Math.sin(elapsed * (isWalking ? 9 : 2.5)) * 0.9;
+  ctx.strokeStyle = "#b5332a";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(2, -21 + bob);
+  ctx.lineTo(2 + Math.cos(needleAngle) * 3.8, -21 + bob + Math.sin(needleAngle) * 3.8);
+  ctx.stroke();
+
+  // Brass dome head
+  const headGrad = ctx.createRadialGradient(-3, -41 + bob, 2, 0, -37 + bob, 14);
+  headGrad.addColorStop(0, "#fff0c4");
+  headGrad.addColorStop(0.45, "#e0bc6c");
+  headGrad.addColorStop(1, "#8d682a");
+  ctx.fillStyle = headGrad;
+  ctx.strokeStyle = "#261a0a";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(0, -37 + bob, 11.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Glowing cyan manometer eye visor (high contrast against dark brass)
+  ctx.fillStyle = "#16262e";
+  ctx.beginPath();
+  ctx.arc(5, -37 + bob, 5.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#f5dfab";
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  ctx.fillStyle = `rgba(92, 232, 255, ${eyePulse})`;
+  ctx.beginPath();
+  ctx.arc(5.6, -37 + bob, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Eye glint
+  ctx.fillStyle = "#e8fdff";
+  ctx.beginPath();
+  ctx.arc(6.5, -38.1 + bob, 1.1, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Top helmet antenna/finial
+  ctx.strokeStyle = "#f2d68d";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, -48.5 + bob);
+  ctx.lineTo(0, -53 + bob);
+  ctx.stroke();
+  ctx.fillStyle = "#7be8ff";
+  ctx.beginPath();
+  ctx.arc(0, -54 + bob, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Articulated front arm
+  ctx.save();
+  ctx.translate(-1, -26 + bob);
+  ctx.rotate(armSwing * 0.08);
+  ctx.fillStyle = "#d9b778";
+  ctx.strokeStyle = "#2b1d0c";
+  ctx.lineWidth = 1.2;
+  ctx.fillRect(-2.5, 0, 5, 11);
+  ctx.strokeRect(-2.5, 0, 5, 11);
+  // Hand claw
+  ctx.fillStyle = "#f5dfab";
+  ctx.beginPath();
+  ctx.arc(0, 12, 2.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.restore();
+}
+
 function render() {
   drawBackground();
 
@@ -357,6 +576,9 @@ function render() {
   for (const platform of platforms) {
     drawPlatform(platform);
   }
+
+  // Draw mechanical explorer character
+  drawCharacter();
 
   drawFrameAndCorners();
   drawTitle();
