@@ -61,19 +61,19 @@ const gears = [
   { x: 825, y: 135, radius: 110, teeth: 20, speed: -0.11, angle: 0.4, style: "bronze", spokes: 5, hole: 26, alpha: 0.38 },
   { x: 480, y: 270, radius: 175, teeth: 32, speed: 0.06, angle: 0.0, style: "darkBrass", spokes: 8, hole: 58, alpha: 0.32 },
 
-  // Interlocking golden gears (left cluster)
-  { x: 165, y: 375, radius: 68, teeth: 14, speed: 0.32, angle: 0.2, style: "gold", spokes: 5, hole: 16, alpha: 0.92 },
-  { x: 262, y: 428, radius: 44, teeth: 10, speed: -0.45, angle: 0.05, style: "brass", spokes: 4, hole: 11, alpha: 0.9 },
-  { x: 95, y: 280, radius: 42, teeth: 10, speed: -0.45, angle: 0.3, style: "copper", spokes: 4, hole: 10, alpha: 0.85 },
+  // Interlocking golden gears (left cluster - solid obstacles)
+  { x: 165, y: 375, radius: 68, teeth: 14, speed: 0.32, angle: 0.2, style: "gold", spokes: 5, hole: 16, alpha: 0.92, solid: true },
+  { x: 262, y: 428, radius: 44, teeth: 10, speed: -0.45, angle: 0.05, style: "brass", spokes: 4, hole: 11, alpha: 0.9, solid: true },
+  { x: 95, y: 280, radius: 42, teeth: 10, speed: -0.45, angle: 0.3, style: "copper", spokes: 4, hole: 10, alpha: 0.85, solid: true },
 
-  // Interlocking golden gears (right cluster)
-  { x: 800, y: 370, radius: 74, teeth: 16, speed: -0.28, angle: 0.15, style: "gold", spokes: 6, hole: 18, alpha: 0.92 },
-  { x: 702, y: 422, radius: 38, teeth: 9, speed: 0.5, angle: 0.0, style: "brass", spokes: 4, hole: 9, alpha: 0.9 },
-  { x: 878, y: 275, radius: 46, teeth: 11, speed: 0.4, angle: 0.25, style: "copper", spokes: 5, hole: 11, alpha: 0.85 },
+  // Interlocking golden gears (right cluster - solid obstacles)
+  { x: 800, y: 370, radius: 74, teeth: 16, speed: -0.28, angle: 0.15, style: "gold", spokes: 6, hole: 18, alpha: 0.92, solid: true },
+  { x: 702, y: 422, radius: 38, teeth: 9, speed: 0.5, angle: 0.0, style: "brass", spokes: 4, hole: 9, alpha: 0.9, solid: true },
+  { x: 878, y: 275, radius: 46, teeth: 11, speed: 0.4, angle: 0.25, style: "copper", spokes: 5, hole: 11, alpha: 0.85, solid: true },
 
-  // Upper escapement-style accents
-  { x: 310, y: 115, radius: 34, teeth: 12, speed: -0.55, angle: 0.2, style: "gold", spokes: 4, hole: 8, alpha: 0.78 },
-  { x: 650, y: 110, radius: 36, teeth: 12, speed: 0.52, angle: 0.1, style: "gold", spokes: 4, hole: 9, alpha: 0.78 },
+  // Upper escapement-style accents (solid obstacles)
+  { x: 310, y: 115, radius: 34, teeth: 12, speed: -0.55, angle: 0.2, style: "gold", spokes: 4, hole: 8, alpha: 0.78, solid: true },
+  { x: 650, y: 110, radius: 36, teeth: 12, speed: 0.52, angle: 0.1, style: "gold", spokes: 4, hole: 9, alpha: 0.78, solid: true },
 ];
 
 // Metallic platforms inside the pocketwatch chamber
@@ -93,6 +93,133 @@ const GEAR_PALETTES = {
   copper: { outer: "#c9855c", mid: "#995c37", inner: "#59321b", stroke: "#30190c", hub: "#dda07a" },
   darkBrass: { outer: "#7a6139", mid: "#564224", inner: "#2f2312", stroke: "#1c1409", hub: "#967a4c" },
 };
+
+// Reusable collision helpers (Phase 05)
+function getPlayerBounds(p) {
+  return {
+    left: p.x - p.width / 2,
+    right: p.x + p.width / 2,
+    top: p.y - p.height,
+    bottom: p.y,
+  };
+}
+
+function resolveWallCollisions(p, bounds) {
+  const halfW = p.width / 2;
+  let collided = false;
+
+  if (p.x - halfW < bounds.minX) {
+    p.x = bounds.minX + halfW;
+    p.vx = Math.max(0, p.vx);
+    collided = true;
+  } else if (p.x + halfW > bounds.maxX) {
+    p.x = bounds.maxX - halfW;
+    p.vx = Math.min(0, p.vx);
+    collided = true;
+  }
+
+  if (p.y - p.height < bounds.minY - 44) {
+    p.y = bounds.minY - 44 + p.height;
+    p.vy = Math.max(0, p.vy);
+    collided = true;
+  } else if (p.y > bounds.maxY) {
+    p.y = bounds.maxY;
+    p.vy = Math.min(0, p.vy);
+    collided = true;
+  }
+
+  return collided;
+}
+
+function resolveRectCollision(p, rect) {
+  const box = getPlayerBounds(p);
+  const overlapX = Math.min(box.right, rect.x + rect.w) - Math.max(box.left, rect.x);
+  const overlapY = Math.min(box.bottom, rect.y + rect.h) - Math.max(box.top, rect.y);
+
+  if (overlapX <= 0 || overlapY <= 0) {
+    return false;
+  }
+
+  const pCenterX = p.x;
+  const pCenterY = p.y - p.height / 2;
+  const rCenterX = rect.x + rect.w / 2;
+  const rCenterY = rect.y + rect.h / 2;
+
+  if (overlapX < overlapY) {
+    if (pCenterX < rCenterX) {
+      p.x -= overlapX;
+      p.vx = Math.min(0, p.vx);
+    } else {
+      p.x += overlapX;
+      p.vx = Math.max(0, p.vx);
+    }
+  } else {
+    if (pCenterY < rCenterY) {
+      p.y -= overlapY;
+      p.vy = Math.min(0, p.vy);
+    } else {
+      p.y += overlapY;
+      p.vy = Math.max(0, p.vy);
+    }
+  }
+
+  return true;
+}
+
+function resolveCircleCollision(p, cx, cy, radius) {
+  const box = getPlayerBounds(p);
+  const closestX = Math.max(box.left, Math.min(cx, box.right));
+  const closestY = Math.max(box.top, Math.min(cy, box.bottom));
+
+  let dx = closestX - cx;
+  let dy = closestY - cy;
+  const distSq = dx * dx + dy * dy;
+
+  if (distSq >= radius * radius) {
+    return false;
+  }
+
+  let dist = Math.sqrt(distSq);
+  if (dist === 0) {
+    // Fallback direction from circle center to player center
+    dx = p.x - cx;
+    dy = (p.y - p.height / 2) - cy;
+    dist = Math.hypot(dx, dy) || 1;
+  }
+
+  const nx = dx / dist;
+  const ny = dy / dist;
+  const push = radius - dist;
+
+  p.x += nx * push;
+  p.y += ny * push;
+
+  // Cancel velocity component directed into the solid gear
+  const vn = p.vx * nx + p.vy * ny;
+  if (vn < 0) {
+    p.vx -= vn * nx;
+    p.vy -= vn * ny;
+  }
+
+  return true;
+}
+
+function resolveAllCollisions(p) {
+  // Run two short passes so corners between walls, platforms, and gears stay crisp
+  for (let pass = 0; pass < 2; pass++) {
+    resolveWallCollisions(p, GAME_BOUNDS);
+
+    for (const platform of platforms) {
+      resolveRectCollision(p, platform);
+    }
+
+    for (const gear of gears) {
+      if (gear.solid) {
+        resolveCircleCollision(p, gear.x, gear.y, gear.radius);
+      }
+    }
+  }
+}
 
 function update(dt) {
   elapsed += dt;
@@ -136,21 +263,8 @@ function update(dt) {
   player.x += player.vx * step;
   player.y += player.vy * step;
 
-  // Restrict character strictly within the game area bounds
-  if (player.x < GAME_BOUNDS.minX) {
-    player.x = GAME_BOUNDS.minX;
-    player.vx = 0;
-  } else if (player.x > GAME_BOUNDS.maxX) {
-    player.x = GAME_BOUNDS.maxX;
-    player.vx = 0;
-  }
-  if (player.y < GAME_BOUNDS.minY) {
-    player.y = GAME_BOUNDS.minY;
-    player.vy = 0;
-  } else if (player.y > GAME_BOUNDS.maxY) {
-    player.y = GAME_BOUNDS.maxY;
-    player.vy = 0;
-  }
+  // Resolve collisions against walls, metallic platforms, and solid gears
+  resolveAllCollisions(player);
 
   // Update facing direction and walking/idle animation state
   const currentSpeed = Math.hypot(player.vx, player.vy);
