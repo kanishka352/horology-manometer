@@ -10,14 +10,16 @@ let elapsed = 0;
 // Input state for smooth WASD + Arrow-key directional controls
 const keys = { left: false, right: false, up: false, down: false, q: false, e: false };
 
+// Keyboard controls ([Q]/[E] and [-]/[=]) for adjusting manometer pressure (Phase 08)
 window.addEventListener("keydown", (e) => {
   const key = e.key;
   if (key === "ArrowLeft" || key === "a" || key === "A") keys.left = true;
   if (key === "ArrowRight" || key === "d" || key === "D") keys.right = true;
   if (key === "ArrowUp" || key === "w" || key === "W") keys.up = true;
   if (key === "ArrowDown" || key === "s" || key === "S") keys.down = true;
-  if (key === "q" || key === "Q") keys.q = true;
-  if (key === "e" || key === "E") keys.e = true;
+  if (key === "q" || key === "Q" || key === "-" || key === "_") keys.q = true;
+  if (key === "e" || key === "E" || key === "=" || key === "+") keys.e = true;
+  if (key === "r" || key === "R") manometer.targetPressure = 0;
   if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(key)) {
     e.preventDefault();
   }
@@ -29,8 +31,8 @@ window.addEventListener("keyup", (e) => {
   if (key === "ArrowRight" || key === "d" || key === "D") keys.right = false;
   if (key === "ArrowUp" || key === "w" || key === "W") keys.up = false;
   if (key === "ArrowDown" || key === "s" || key === "S") keys.down = false;
-  if (key === "q" || key === "Q") keys.q = false;
-  if (key === "e" || key === "E") keys.e = false;
+  if (key === "q" || key === "Q" || key === "-" || key === "_") keys.q = false;
+  if (key === "e" || key === "E" || key === "=" || key === "+") keys.e = false;
 });
 
 // Interactive Escapement-Pallet Manometer (Phase 06)
@@ -48,25 +50,52 @@ const manometer = {
   flowOffset: 0,     // Scroll offset for animated flow inside the U-tube
 };
 
-// Click directly on the left/right side of the manometer to tilt the pallet
-canvas.addEventListener("click", (e) => {
+// On-screen brass buttons for mouse pressure control (Phase 08)
+const pressureButtons = [
+  { id: "dec", label: "−", x: manometer.cx - 88, y: manometer.topY + manometer.tubeH + 22, w: 32, h: 20 },
+  { id: "reset", label: "0", x: manometer.cx - 18, y: manometer.topY + manometer.tubeH + 22, w: 36, h: 20 },
+  { id: "inc", label: "+", x: manometer.cx + 56, y: manometer.topY + manometer.tubeH + 22, w: 32, h: 20 },
+];
+
+function getCanvasCoords(e) {
   const rect = canvas.getBoundingClientRect();
-  const scaleX = WIDTH / rect.width;
-  const scaleY = HEIGHT / rect.height;
-  const mx = (e.clientX - rect.left) * scaleX;
-  const my = (e.clientY - rect.top) * scaleY;
+  return {
+    mx: (e.clientX - rect.left) * (WIDTH / rect.width),
+    my: (e.clientY - rect.top) * (HEIGHT / rect.height),
+  };
+}
+
+// Click on the buttons or left/right side of the manometer to adjust pressure
+canvas.addEventListener("click", (e) => {
+  const { mx, my } = getCanvasCoords(e);
+
+  for (const btn of pressureButtons) {
+    if (mx >= btn.x && mx <= btn.x + btn.w && my >= btn.y && my <= btn.y + btn.h) {
+      if (btn.id === "dec") manometer.targetPressure = Math.max(-1, manometer.targetPressure - 0.25);
+      else if (btn.id === "inc") manometer.targetPressure = Math.min(1, manometer.targetPressure + 0.25);
+      else manometer.targetPressure = 0;
+      return;
+    }
+  }
 
   if (mx >= manometer.cx - 120 && mx <= manometer.cx + 120 && my >= 36 && my <= 210) {
     if (mx < manometer.cx - 10) {
-      manometer.targetPressure = Math.max(-1, manometer.targetPressure - 0.35);
+      manometer.targetPressure = Math.max(-1, manometer.targetPressure - 0.25);
     } else if (mx > manometer.cx + 10) {
-      manometer.targetPressure = Math.min(1, manometer.targetPressure + 0.35);
+      manometer.targetPressure = Math.min(1, manometer.targetPressure + 0.25);
     } else {
       // Clicking center resets pressure to equilibrium
       manometer.targetPressure = 0;
     }
   }
 });
+
+// Mouse wheel adjusts pressure smoothly
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const delta = e.deltaY < 0 ? 0.1 : -0.1;
+  manometer.targetPressure = Math.max(-1, Math.min(1, manometer.targetPressure + delta));
+}, { passive: false });
 
 // Small mechanical explorer character (Phase 03 & Phase 04)
 const player = {
@@ -834,7 +863,7 @@ function drawManometer() {
   ctx.strokeStyle = "rgba(217, 183, 120, 0.48)";
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.roundRect(cx - 122, topY - 40, 244, tubeH + 66, 8);
+  ctx.roundRect(cx - 126, topY - 40, 252, tubeH + 88, 8);
   ctx.fill();
   ctx.stroke();
 
@@ -951,16 +980,21 @@ function drawManometer() {
       ctx.stroke();
     }
 
-    // Pressure indicator readout
+    // Pressure indicator & liquid height readouts
+    const heightMm = Math.round(fill * 100);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#d9b778";
     ctx.font = "bold 11px Georgia, serif";
-    ctx.fillText(label, x + tickDir * 37, topY + 26);
+    ctx.fillText(label, x + tickDir * 39, topY + 22);
 
     ctx.fillStyle = "#7be8ff";
     ctx.font = "bold 12px monospace";
-    ctx.fillText(`${kpa} kPa`, x + tickDir * 37, topY + 44);
+    ctx.fillText(`${kpa} kPa`, x + tickDir * 39, topY + 40);
+
+    ctx.fillStyle = "#b8d9e3";
+    ctx.font = "11px monospace";
+    ctx.fillText(`${heightMm} mm`, x + tickDir * 39, topY + 57);
   };
 
   drawColumn(leftX, leftFill, "LEFT", leftKpa, false);
@@ -1008,12 +1042,35 @@ function drawManometer() {
 
   ctx.restore();
 
-  // Compact control hint
+  // On-screen clickable brass pressure buttons (− / 0 / +)
+  for (const btn of pressureButtons) {
+    ctx.fillStyle = "rgba(44, 34, 20, 0.92)";
+    ctx.strokeStyle = "#d9b778";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#f4dca0";
+    ctx.font = "bold 13px monospace";
+    ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + btn.h / 2 + 0.5);
+  }
+
+  // Differential pressure & control hint
+  const deltaP = rightKpa - leftKpa;
+  const deltaSign = deltaP > 0 ? "+" : "";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
+  ctx.fillStyle = "rgba(123, 232, 255, 0.88)";
+  ctx.font = "bold 11px monospace";
+  ctx.fillText(`ΔP: ${deltaSign}${deltaP} kPa`, cx, bottomY + 12);
+
   ctx.fillStyle = "rgba(217, 183, 120, 0.72)";
-  ctx.font = "11px Georgia, serif";
-  ctx.fillText("Click / [Q][E] Pallet", cx, bottomY + 18);
+  ctx.font = "10.5px Georgia, serif";
+  ctx.fillText("[Q]/[−]  [R] Reset  [E]/[+]  •  Scroll", cx, bottomY + 50 - 9);
 
   ctx.restore();
 }
