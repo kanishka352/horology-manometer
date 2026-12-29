@@ -122,17 +122,20 @@ function resetGame() {
   player.vy = 0;
 }
 
-// Interactive Mirror Panels & Toggle Switches (Phase 13)
+// Interactive Mirror Panels & Functional Toggle Switches (Phase 13 & Phase 14)
+const ORIENTATIONS = ["E", "SE", "S", "SW", "W", "NW", "N", "NE"];
 const mirrors = [
-  { id: "M1", x: 112, y: 286, w: 46, h: 10, angle: 0, targetAngle: 0, steps: 0, switchX: 112, switchY: 326, keyLabel: "1" },
-  { id: "M2", x: WIDTH - 112, y: 286, w: 46, h: 10, angle: 0, targetAngle: 0, steps: 0, switchX: WIDTH - 112, switchY: 326, keyLabel: "2" },
+  { id: "M1", x: 112, y: 286, w: 46, h: 10, angle: 0, targetAngle: 0, steps: 0, switchX: 112, switchY: 332, keyLabel: "1", toggleOn: false, flash: 0 },
+  { id: "M2", x: WIDTH - 112, y: 286, w: 46, h: 10, angle: 0, targetAngle: 0, steps: 0, switchX: WIDTH - 112, switchY: 332, keyLabel: "2", toggleOn: false, flash: 0 },
 ];
 
 function rotateMirror(index) {
   const m = mirrors[index];
   if (!m) return;
   m.steps = (m.steps + 1) % 8;
-  m.targetAngle += Math.PI / 4; // Exact 45-degree step
+  m.targetAngle += Math.PI / 4; // Exact 45-degree step per switch activation
+  m.toggleOn = !m.toggleOn;
+  m.flash = 1;
 }
 
 // Click on the buttons or left/right side of the manometer to adjust pressure
@@ -387,9 +390,10 @@ function update(dt) {
     shakeTime = Math.max(0, shakeTime - step);
   }
 
-  // Smoothly animate mirror panel rotations (Phase 13)
+  // Smoothly animate mirror panel rotations & switch flash (Phase 13 & Phase 14)
   for (const m of mirrors) {
     m.angle += (m.targetAngle - m.angle) * Math.min(1, step * 10);
+    if (m.flash > 0) m.flash = Math.max(0, m.flash - step * 3.5);
   }
 
   // Update blowout steam/spark particles when a tank ruptures
@@ -1554,6 +1558,25 @@ function drawMirrors() {
     ctx.fillStyle = glassGrad;
     ctx.fillRect(-m.w / 2 + 4, -m.h / 2 + 1.5, m.w - 8, 3.5);
 
+    // Orientation reference ring with 45° tick marks (Phase 14)
+    ctx.strokeStyle = "rgba(217, 183, 120, 0.25)";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 3]);
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, 28, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    for (let k = 0; k < 8; k++) {
+      const ka = k * (Math.PI / 4);
+      ctx.beginPath();
+      ctx.moveTo(m.x + Math.cos(ka) * 25, m.y + Math.sin(ka) * 25);
+      ctx.lineTo(m.x + Math.cos(ka) * 30, m.y + Math.sin(ka) * 30);
+      ctx.strokeStyle = k === m.steps ? "#7be8ff" : "rgba(217, 183, 120, 0.35)";
+      ctx.lineWidth = k === m.steps ? 2 : 1;
+      ctx.stroke();
+    }
+
     // Center pivot pin
     ctx.fillStyle = "#f4dca0";
     ctx.beginPath();
@@ -1562,21 +1585,29 @@ function drawMirrors() {
 
     ctx.restore();
 
-    // Clickable toggle switch badge showing key & exact degree angle
+    // Functional toggle switch badge with lever state & clear orientation readout
     const deg = m.steps * 45;
-    ctx.fillStyle = "rgba(32, 26, 18, 0.9)";
-    ctx.strokeStyle = "#d9b778";
-    ctx.lineWidth = 1.2;
+    const dirLabel = ORIENTATIONS[m.steps];
+    ctx.fillStyle = m.flash > 0 ? `rgba(60, 120, 130, ${0.7 + m.flash * 0.3})` : "rgba(32, 26, 18, 0.92)";
+    ctx.strokeStyle = m.flash > 0 ? "#7be8ff" : "#d9b778";
+    ctx.lineWidth = m.flash > 0 ? 1.8 : 1.2;
     ctx.beginPath();
-    ctx.roundRect(m.switchX - 28, m.switchY - 10, 56, 20, 4);
+    ctx.roundRect(m.switchX - 36, m.switchY - 12, 72, 24, 4);
     ctx.fill();
     ctx.stroke();
+
+    // Physical toggle dot indicator (flips left/right on every activation)
+    const dotX = m.toggleOn ? m.switchX + 27 : m.switchX - 27;
+    ctx.fillStyle = m.toggleOn ? "#7cf2b4" : "#f0b85e";
+    ctx.beginPath();
+    ctx.arc(dotX, m.switchY, 3.2, 0, Math.PI * 2);
+    ctx.fill();
 
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#7be8ff";
-    ctx.font = "bold 10px monospace";
-    ctx.fillText(`[${m.keyLabel}] ${deg}°`, m.switchX, m.switchY + 0.5);
+    ctx.font = "bold 9.5px monospace";
+    ctx.fillText(`[${m.keyLabel}] ${deg}° ${dirLabel}`, m.switchX, m.switchY + 0.5);
 
     ctx.restore();
   }
