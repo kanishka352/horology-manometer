@@ -53,6 +53,8 @@ const manometer = {
   flowOffset: 0,     // Scroll offset for animated flow inside the U-tube
   isBalanced: true,  // True when both U-tube columns are equalized
   balanceGlow: 1,    // Smoothly animated visual feedback intensity (0..1)
+  escapeWheelAngle: 0, // Animated escapement wheel angle (Phase 12)
+  transferDir: 0,      // -1: B -> A, 0: locked, +1: A -> B
 };
 
 // On-screen brass buttons for mouse pressure control (Phase 08)
@@ -416,6 +418,17 @@ function update(dt) {
     }
     return;
   }
+
+  // Escapement-pallet mechanical transfer animation (Phase 12)
+  if (Math.abs(manometer.pressureVel) > 0.04) {
+    manometer.transferDir = manometer.pressureVel > 0 ? 1 : -1;
+  } else if (Math.abs(manometer.targetPressure - manometer.pressure) > 0.04) {
+    manometer.transferDir = manometer.targetPressure > manometer.pressure ? 1 : -1;
+  } else {
+    manometer.transferDir = 0;
+  }
+  const wheelSpeed = manometer.transferDir * (1.2 + Math.abs(manometer.pressureVel) * 4.5);
+  manometer.escapeWheelAngle += wheelSpeed * step;
 
   const idleTick = Math.sin(elapsed * 2.4) * 0.035;
   manometer.palletAngle = manometer.pressure * 0.36 + idleTick;
@@ -1103,6 +1116,34 @@ function drawManometer() {
   drawColumn(leftX, leftFill, "LEFT", leftKpa, false);
   drawColumn(rightX, rightFill, "RIGHT", rightKpa, true);
 
+  // Animated escapement wheel behind the pallet fork pivot (Phase 12)
+  ctx.save();
+  ctx.translate(cx, topY - 12);
+  ctx.rotate(manometer.escapeWheelAngle);
+  const escR = 19;
+  const escTeeth = 12;
+  ctx.fillStyle = "#b88d44";
+  ctx.strokeStyle = "#2b1d0c";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  for (let i = 0; i < escTeeth; i++) {
+    const a0 = (i / escTeeth) * Math.PI * 2;
+    const a1 = a0 + 0.16;
+    const a2 = a0 + 0.3;
+    if (i === 0) ctx.moveTo(Math.cos(a0) * (escR - 5), Math.sin(a0) * (escR - 5));
+    ctx.lineTo(Math.cos(a1) * escR, Math.sin(a1) * escR);
+    ctx.lineTo(Math.cos(a2) * (escR - 5), Math.sin(a2) * (escR - 5));
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "rgba(18, 20, 24, 0.85)";
+  ctx.beginPath();
+  ctx.arc(0, 0, escR - 9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
   // Escapement pallet fork pivoted between the top of the two columns
   ctx.save();
   ctx.translate(cx, topY - 12);
@@ -1143,6 +1184,23 @@ function drawManometer() {
   ctx.fill();
   ctx.stroke();
 
+  ctx.restore();
+
+  // Live tank-to-tank transfer indicator via the escapement pallet (Phase 12)
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = "bold 10.5px monospace";
+  if (manometer.transferDir === 1) {
+    ctx.fillStyle = "#7be8ff";
+    ctx.fillText("A ▶▶ B", cx, topY + 24);
+  } else if (manometer.transferDir === -1) {
+    ctx.fillStyle = "#7be8ff";
+    ctx.fillText("A ◀◀ B", cx, topY + 24);
+  } else {
+    ctx.fillStyle = "rgba(217, 183, 120, 0.58)";
+    ctx.fillText("LOCKED", cx, topY + 24);
+  }
   ctx.restore();
 
   // On-screen clickable brass pressure buttons (− / 0 / +)
