@@ -7,6 +7,70 @@ const HEIGHT = 540;
 let lastTime = 0;
 let elapsed = 0;
 
+// Web Audio API procedural sound effects & mute control (Phase 28)
+let audioCtx = null;
+let isMuted = false;
+let lastTickSec = -1;
+
+function ensureAudio() {
+  if (isMuted) return null;
+  if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+    const AudioCtor = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new AudioCtor();
+  }
+  if (audioCtx && audioCtx.state === "suspended") {
+    audioCtx.resume().catch(() => {});
+  }
+  return audioCtx;
+}
+
+function toggleMute() {
+  isMuted = !isMuted;
+}
+
+function playTone(freq, duration, type = "sine", volume = 0.06, endFreq = null) {
+  const ctxA = ensureAudio();
+  if (!ctxA) return;
+  const now = ctxA.currentTime;
+  const osc = ctxA.createOscillator();
+  const gain = ctxA.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, now);
+  if (endFreq !== null) osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
+  gain.gain.setValueAtTime(volume, now);
+  gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+  osc.connect(gain);
+  gain.connect(ctxA.destination);
+  osc.start(now);
+  osc.stop(now + duration);
+}
+
+function playTick() {
+  playTone(980, 0.025, "square", 0.02, 520);
+}
+
+function playGearClick() {
+  playTone(320, 0.055, "triangle", 0.06, 160);
+}
+
+function playPressureAdjust(dir) {
+  playTone(dir >= 0 ? 440 : 280, 0.06, "sine", 0.04, dir >= 0 ? 520 : 220);
+}
+
+function playBlowout() {
+  playTone(130, 0.55, "sawtooth", 0.14, 34);
+  playTone(75, 0.65, "square", 0.08, 22);
+}
+
+function playSuccess() {
+  playTone(523.25, 0.18, "triangle", 0.07);
+  setTimeout(() => playTone(659.25, 0.18, "triangle", 0.07), 110);
+  setTimeout(() => playTone(783.99, 0.32, "triangle", 0.08), 220);
+}
+
+// Clickable mute/unmute badge rect (top-right inside HUD)
+const muteBtnRect = { x: WIDTH - 148, y: 74, w: 98, h: 22 };
+
 // Input state for smooth WASD + Arrow-key directional controls
 const keys = { left: false, right: false, up: false, down: false, q: false, e: false };
 
@@ -19,6 +83,10 @@ window.addEventListener("keydown", (e) => {
   if (key === "ArrowDown" || key === "s" || key === "S") keys.down = true;
   if (key === "q" || key === "Q" || key === "-" || key === "_") keys.q = true;
   if (key === "e" || key === "E" || key === "=" || key === "+") keys.e = true;
+  if (key === "m" || key === "M") {
+    toggleMute();
+    return;
+  }
   if (key === "Escape") {
     if (gameState === "playing") gameState = "paused";
     else if (gameState === "paused") gameState = "playing";
@@ -124,6 +192,7 @@ let successParticles = [];
 function triggerLevelComplete() {
   if (gameState !== "playing") return;
   gameState = "complete";
+  playSuccess();
   successParticles = [];
   for (let i = 0; i < 48; i++) {
     const angle = Math.random() * Math.PI * 2;
@@ -207,6 +276,7 @@ let blowoutParticles = [];
 function triggerBlowout(tankLabel, ox, oy) {
   if (gameState === "failed") return;
   gameState = "failed";
+  playBlowout();
   blowoutTank = tankLabel;
   shakeTime = 0.65;
   blowoutParticles = [];
@@ -264,6 +334,7 @@ function rotateMirror(index) {
   m.targetAngle += Math.PI / 4; // Exact 45-degree step per switch activation
   m.toggleOn = !m.toggleOn;
   m.flash = 1;
+  playGearClick();
 
   // Connected mechanical layout feedback: nudge linked valve pressure slightly
   // without overriding or breaking manual pressure controls (Phase 15)
@@ -290,6 +361,12 @@ function hitRect(mx, my, r) {
 // Click on the buttons or left/right side of the manometer to adjust pressure
 canvas.addEventListener("click", (e) => {
   const { mx, my } = getCanvasCoords(e);
+
+  // Mute / Unmute toggle button (Phase 28)
+  if (hitRect(mx, my, muteBtnRect)) {
+    toggleMute();
+    return;
+  }
 
   if (gameState === "menu") {
     if (hitRect(mx, my, menuButtons.start)) loadLevel(1);
@@ -620,10 +697,17 @@ function update(dt) {
   // Real-time level countdown timer with timeout failure (Phase 16 & Phase 25)
   if (remainingTime > 0) {
     remainingTime = Math.max(0, remainingTime - step);
+    // Mechanical pocketwatch tick every second (Phase 28)
+    const secNow = Math.ceil(remainingTime);
+    if (secNow !== lastTickSec) {
+      lastTickSec = secNow;
+      playTick();
+    }
     if (remainingTime === 0) {
       gameState = "failed";
       blowoutTank = "TIME EXPIRED";
       shakeTime = 0.45;
+      playBlowout();
       return;
     }
   }
@@ -2145,6 +2229,20 @@ function drawHUD() {
   ctx.fillStyle = remainingTime <= 20 ? "#ff7666" : remainingTime <= 45 ? "#f0c46c" : "#f4dca0";
   ctx.font = "bold 12px monospace";
   ctx.fillText(`TIME ${timeStr}`, hudX + hudW - 14, midY);
+
+  // Mute / Unmute toggle button below the HUD right edge (Phase 28)
+  ctx.fillStyle = isMuted ? "rgba(62, 26, 26, 0.9)" : "rgba(26, 36, 30, 0.9)";
+  ctx.strokeStyle = isMuted ? "#ff7666" : "#7cf2b4";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.roundRect(muteBtnRect.x, muteBtnRect.y, muteBtnRect.w, muteBtnRect.h, 4);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = isMuted ? "#ff9988" : "#7cf2b4";
+  ctx.font = "bold 10px monospace";
+  ctx.fillText(isMuted ? "🔇 MUTED [M]" : "🔊 SFX [M]", muteBtnRect.x + muteBtnRect.w / 2, muteBtnRect.y + muteBtnRect.h / 2 + 0.5);
 
   ctx.restore();
 }
