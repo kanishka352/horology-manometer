@@ -1111,6 +1111,154 @@ function drawManometer() {
   ctx.restore();
 }
 
+function drawPressureTanks() {
+  const { cx, topY, pressure, pressureVel } = manometer;
+  const leftFill = Math.max(0.12, Math.min(0.88, 0.5 - pressure * 0.36));
+  const rightFill = Math.max(0.12, Math.min(0.88, 0.5 + pressure * 0.36));
+  const leftKpa = Math.round(50 - pressure * 40);
+  const rightKpa = Math.round(50 + pressure * 40);
+
+  const tanks = [
+    {
+      label: "TANK A",
+      x: 118,
+      y: 124,
+      w: 68,
+      h: 96,
+      fill: leftFill,
+      kpa: leftKpa,
+      pipeStartX: 186,
+      pipeEndX: cx - 126,
+      dir: 1,
+    },
+    {
+      label: "TANK B",
+      x: WIDTH - 186,
+      y: 124,
+      w: 68,
+      h: 96,
+      fill: rightFill,
+      kpa: rightKpa,
+      pipeStartX: WIDTH - 186,
+      pipeEndX: cx + 126,
+      dir: -1,
+    },
+  ];
+
+  const pipeY = topY + 26;
+
+  for (const t of tanks) {
+    // Connecting brass pipe between tank and manometer
+    ctx.save();
+    ctx.strokeStyle = "#3a2810";
+    ctx.lineWidth = 14;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(t.pipeStartX, t.y + 34);
+    ctx.lineTo(t.pipeStartX + t.dir * 38, t.y + 34);
+    ctx.lineTo(t.pipeStartX + t.dir * 38, pipeY);
+    ctx.lineTo(t.pipeEndX, pipeY);
+    ctx.stroke();
+
+    // Inner brass pipe shine
+    ctx.strokeStyle = "#b88d44";
+    ctx.lineWidth = 10;
+    ctx.stroke();
+
+    ctx.strokeStyle = "#f0d494";
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+
+    // Pipe flange collars at tank and manometer ends
+    ctx.fillStyle = "#d9b778";
+    ctx.strokeStyle = "#2b1d0c";
+    ctx.lineWidth = 1.2;
+    ctx.fillRect(t.pipeStartX - 3, t.y + 24, 6, 20);
+    ctx.strokeRect(t.pipeStartX - 3, t.y + 24, 6, 20);
+    ctx.fillRect(t.pipeEndX - 3, pipeY - 10, 6, 20);
+    ctx.strokeRect(t.pipeEndX - 3, pipeY - 10, 6, 20);
+
+    // Animated pressure pulse travelling along the pipe when liquid flows
+    if (Math.abs(pressureVel) > 0.03) {
+      const pulseT = ((elapsed * 1.8) % 1 + 1) % 1;
+      const px = t.pipeStartX + (t.pipeEndX - t.pipeStartX) * (pressureVel > 0 ? pulseT : 1 - pulseT);
+      ctx.fillStyle = "rgba(123, 232, 255, 0.85)";
+      ctx.beginPath();
+      ctx.arc(px, Math.abs(px - t.pipeStartX) < 38 ? t.y + 34 : pipeY, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Tank body shadow
+    ctx.save();
+    ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+    ctx.beginPath();
+    ctx.roundRect(t.x + 4, t.y + 6, t.w, t.h, 14);
+    ctx.fill();
+
+    // Metallic brass/bronze tank cylinder
+    const tankGrad = ctx.createLinearGradient(t.x, t.y, t.x + t.w, t.y);
+    tankGrad.addColorStop(0, "#6e5122");
+    tankGrad.addColorStop(0.28, "#d9b778");
+    tankGrad.addColorStop(0.55, "#b5893e");
+    tankGrad.addColorStop(1, "#4f3816");
+    ctx.fillStyle = tankGrad;
+    ctx.strokeStyle = "#2b1d0c";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(t.x, t.y, t.w, t.h, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    // Horizontal brass clamping bands
+    ctx.fillStyle = "#8a6835";
+    ctx.fillRect(t.x + 1, t.y + 18, t.w - 2, 5);
+    ctx.fillRect(t.x + 1, t.y + t.h - 23, t.w - 2, 5);
+
+    // Top pressure valve cap
+    ctx.fillStyle = "#e0bc6c";
+    ctx.fillRect(t.x + t.w / 2 - 9, t.y - 9, 18, 9);
+    ctx.strokeRect(t.x + t.w / 2 - 9, t.y - 9, 18, 9);
+
+    // Vertical sight-glass pressure level inside tank
+    const glassX = t.x + t.w / 2 - 9;
+    const glassY = t.y + 27;
+    const glassW = 18;
+    const glassH = 42;
+    ctx.fillStyle = "#0e151a";
+    ctx.beginPath();
+    ctx.roundRect(glassX, glassY, glassW, glassH, 4);
+    ctx.fill();
+
+    const fillH = Math.max(4, glassH * t.fill);
+    const fillColor = manometer.isBalanced ? "#5be3a2" : "#44d4f2";
+    ctx.fillStyle = fillColor;
+    ctx.beginPath();
+    ctx.roundRect(glassX + 2, glassY + glassH - fillH, glassW - 4, fillH, 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "#d9b778";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(glassX, glassY, glassW, glassH, 4);
+    ctx.stroke();
+
+    // Tank label & individual kPa readout
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#f4dca0";
+    ctx.font = "bold 10px Georgia, serif";
+    ctx.fillText(t.label, t.x + t.w / 2, t.y + 10);
+
+    ctx.fillStyle = manometer.isBalanced ? "#7cf2b4" : "#7be8ff";
+    ctx.font = "bold 11.5px monospace";
+    ctx.fillText(`${t.kpa} kPa`, t.x + t.w / 2, t.y + t.h - 10);
+
+    ctx.restore();
+  }
+}
+
 function render() {
   drawBackground();
 
@@ -1120,6 +1268,9 @@ function render() {
   }
 
   drawClockworkParts();
+
+  // Draw linked pressure tanks & connecting pipes
+  drawPressureTanks();
 
   // Draw interactive escapement-pallet manometer
   drawManometer();
