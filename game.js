@@ -30,6 +30,8 @@ window.addEventListener("keydown", (e) => {
   if (gameState !== "failed") {
     if (key === "1") rotateMirror(0);
     if (key === "2") rotateMirror(1);
+    if (currentLevel >= 2 && key === "3") rotateMirror(2);
+    if (currentLevel >= 2 && key === "4") rotateMirror(3);
   }
   if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(key)) {
     e.preventDefault();
@@ -101,8 +103,8 @@ const LEVELS = {
     coilFreq: 0.55,   // Slow oscillation speed (rad/s)
     timeLimit: 90,
     startPressure: -0.52,
-    mirrorStart: [2, 2],
-    mirrorTargets: [7, 5],
+    mirrorStart: [2, 2, 2, 2],
+    mirrorTargets: [7, 5, 0, 4],
   },
 };
 
@@ -218,16 +220,22 @@ const mainspringHazards = [
   { baseX: 610, y: 262, x: 610, range: 105, speed: 1.6, radius: 20, angle: 0, rotSpeed: -4.8, phase: Math.PI },
 ];
 
-// Interactive Mirror Panels & Functional Toggle Switches (Phase 13, 14 & 15)
+// Interactive Mirror Panels & Functional Toggle Switches (Phase 13, 14, 15 & 24)
 const ORIENTATIONS = ["E", "SE", "S", "SW", "W", "NW", "N", "NE"];
 const mirrors = [
-  { id: "M1", x: 112, y: 286, w: 46, h: 10, angle: 0, targetAngle: 0, steps: 0, targetStep: 7, switchX: 112, switchY: 332, keyLabel: "1", toggleOn: false, flash: 0, valveNudge: -0.08 },
-  { id: "M2", x: WIDTH - 112, y: 286, w: 46, h: 10, angle: 0, targetAngle: 0, steps: 0, targetStep: 5, switchX: WIDTH - 112, switchY: 332, keyLabel: "2", toggleOn: false, flash: 0, valveNudge: 0.08 },
+  { id: "M1", x: 112, y: 286, w: 46, h: 10, angle: 0, targetAngle: 0, steps: 0, targetStep: 7, switchX: 112, switchY: 332, keyLabel: "1", toggleOn: false, flash: 0, valveNudge: -0.08, levelMin: 1 },
+  { id: "M2", x: WIDTH - 112, y: 286, w: 46, h: 10, angle: 0, targetAngle: 0, steps: 0, targetStep: 5, switchX: WIDTH - 112, switchY: 332, keyLabel: "2", toggleOn: false, flash: 0, valveNudge: 0.08, levelMin: 1 },
+  { id: "M3", x: 248, y: 196, w: 42, h: 10, angle: 0, targetAngle: 0, steps: 0, targetStep: 0, switchX: 248, switchY: 238, keyLabel: "3", toggleOn: false, flash: 0, valveNudge: -0.06, levelMin: 2 },
+  { id: "M4", x: WIDTH - 248, y: 196, w: 42, h: 10, angle: 0, targetAngle: 0, steps: 0, targetStep: 4, switchX: WIDTH - 248, switchY: 238, keyLabel: "4", toggleOn: false, flash: 0, valveNudge: 0.06, levelMin: 2 },
 ];
+
+function getActiveMirrors() {
+  return mirrors.filter((m) => currentLevel >= m.levelMin);
+}
 
 function getLinkedMirrorCount() {
   let count = 0;
-  for (const m of mirrors) {
+  for (const m of getActiveMirrors()) {
     if (m.steps === m.targetStep) count++;
   }
   return count;
@@ -258,10 +266,11 @@ canvas.addEventListener("click", (e) => {
   }
   const { mx, my } = getCanvasCoords(e);
 
-  // Check mirror toggle switches (Phase 13)
+  // Check active mirror toggle switches (Phase 13 & Phase 24)
   for (let i = 0; i < mirrors.length; i++) {
     const m = mirrors[i];
-    if (mx >= m.switchX - 28 && mx <= m.switchX + 28 && my >= m.switchY - 12 && my <= m.switchY + 12) {
+    if (currentLevel < m.levelMin) continue;
+    if (mx >= m.switchX - 36 && mx <= m.switchX + 36 && my >= m.switchY - 12 && my <= m.switchY + 12) {
       rotateMirror(i);
       return;
     }
@@ -623,7 +632,8 @@ function update(dt) {
   // Level 1: both linked tanks held at safe balanced pressure (Phase 19)
   // Level 2: safe balanced pressure AND both mirror panels linked (Phase 20)
   const safeBalanced = manometer.isBalanced && Math.abs(manometer.pressure) < WARN_PRESSURE;
-  const mirrorsReady = currentLevel < 2 || getLinkedMirrorCount() === 2;
+  const totalMirrors = getActiveMirrors().length;
+  const mirrorsReady = currentLevel < 2 || getLinkedMirrorCount() === totalMirrors;
   if (safeBalanced && mirrorsReady) {
     safeHoldTime += step;
     if (safeHoldTime >= SAFE_HOLD_REQUIRED) {
@@ -1464,13 +1474,14 @@ function drawManometer() {
 
   // Differential pressure & control hint
   const linkedCount = getLinkedMirrorCount();
+  const totalMirrors = getActiveMirrors().length;
   const deltaP = rightKpa - leftKpa;
   const deltaSign = deltaP > 0 ? "+" : "";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = linkedCount === 2 ? "#7cf2b4" : "rgba(217, 183, 120, 0.72)";
+  ctx.fillStyle = linkedCount === totalMirrors ? "#7cf2b4" : "rgba(217, 183, 120, 0.72)";
   ctx.font = "bold 9.5px monospace";
-  ctx.fillText(`MIRROR LINK: ${linkedCount}/2`, cx, topY + 42);
+  ctx.fillText(`MIRROR LINK: ${linkedCount}/${totalMirrors}`, cx, topY + 42);
 
   ctx.fillStyle = manometer.isBalanced ? "#7cf2b4" : "rgba(123, 232, 255, 0.88)";
   ctx.font = "bold 11px monospace";
@@ -1767,12 +1778,13 @@ function drawMainspringHazards() {
 }
 
 function drawMirrors() {
-  for (const m of mirrors) {
+  for (const m of getActiveMirrors()) {
     const isLinked = m.steps === m.targetStep;
     ctx.save();
 
-    // Optical/pressure alignment beam connecting mirror to manometer (Phase 15)
-    const beamTargetX = m.id === "M1" ? manometer.cx - manometer.colOffset : manometer.cx + manometer.colOffset;
+    // Optical/pressure alignment beam connecting mirror to manometer (Phase 15 & Phase 24)
+    const isLeftSide = m.id === "M1" || m.id === "M3";
+    const beamTargetX = isLeftSide ? manometer.cx - manometer.colOffset : manometer.cx + manometer.colOffset;
     const beamTargetY = manometer.topY + manometer.tubeH * 0.5;
     if (isLinked) {
       ctx.strokeStyle = "rgba(110, 240, 185, 0.58)";
