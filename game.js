@@ -8,7 +8,49 @@ let lastTime = 0;
 let elapsed = 0;
 
 // Input state for smooth WASD + Arrow-key directional controls
-const keys = { left: false, right: false, up: false, down: false, q: false, e: false };
+const keys = { left: false, right: false, up: false, down: false, q: false, e: false   2: {
+    name: "Dual Chamber",
+    nodes: 2,
+    tanks: 2,
+    slippingCoils: 0,
+    timeLimit: 105,
+    startPressure: -0.45,
+    mirrorStart: [2, 2],
+    mirrorTargets: [7, 5],
+  },
+};
+
+// Level completion celebration state (Phase 19)
+let safeHoldTime = 0;
+const SAFE_HOLD_REQUIRED = 1.2; // seconds both tanks must remain safely balanced
+let successParticles = [];
+
+function triggerLevelComplete() {
+  if (gameState !== "playing") return;
+  gameState = "complete";
+  successParticles = [];
+  for (let i = 0; i < 48; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 60 + Math.random() * 190;
+    successParticles.push({
+      x: WIDTH / 2,
+      y: HEIGHT / 2 - 20,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 60,
+      life: 1.0 + Math.random() * 1.1,
+      maxLife: 2.1,
+      size: 3 + Math.random() * 4.5,
+      color: i % 2 === 0 ? "#7cf2b4" : "#f4dca0",
+    });
+  }
+}
+
+function advanceToNextLevel() {
+  const next = currentLevel + 1;
+  safeHoldTime = 0;
+  successParticles = [];
+  loadLevel(LEVELS[next] ? next : 1);
+}
 
 // Keyboard controls ([Q]/[E] and [-]/[=]) for adjusting manometer pressure (Phase 08)
 window.addEventListener("keydown", (e) => {
@@ -20,8 +62,12 @@ window.addEventListener("keydown", (e) => {
   if (key === "q" || key === "Q" || key === "-" || key === "_") keys.q = true;
   if (key === "e" || key === "E" || key === "=" || key === "+") keys.e = true;
   if (key === "r" || key === "R") {
-    if (gameState === "failed") resetGame();
+    if (gameState === "failed" || gameState === "complete") resetGame();
     else manometer.targetPressure = 0;
+  }
+  if (gameState === "complete" && (key === "Enter" || key === " ")) {
+    e.preventDefault();
+    advanceToNextLevel();
   }
   if (gameState !== "failed") {
     if (key === "1") rotateMirror(0);
@@ -59,7 +105,49 @@ const manometer = {
   balanceGlow: 1,    // Smoothly animated visual feedback intensity (0..1)
   escapeWheelAngle: 0, // Animated escapement wheel angle (Phase 12)
   transferDir: 0,      // -1: B -> A, 0: locked, +1: A -> B
+  2: {
+    name: "Dual Chamber",
+    nodes: 2,
+    tanks: 2,
+    slippingCoils: 0,
+    timeLimit: 105,
+    startPressure: -0.45,
+    mirrorStart: [2, 2],
+    mirrorTargets: [7, 5],
+  },
 };
+
+// Level completion celebration state (Phase 19)
+let safeHoldTime = 0;
+const SAFE_HOLD_REQUIRED = 1.2; // seconds both tanks must remain safely balanced
+let successParticles = [];
+
+function triggerLevelComplete() {
+  if (gameState !== "playing") return;
+  gameState = "complete";
+  successParticles = [];
+  for (let i = 0; i < 48; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 60 + Math.random() * 190;
+    successParticles.push({
+      x: WIDTH / 2,
+      y: HEIGHT / 2 - 20,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 60,
+      life: 1.0 + Math.random() * 1.1,
+      maxLife: 2.1,
+      size: 3 + Math.random() * 4.5,
+      color: i % 2 === 0 ? "#7cf2b4" : "#f4dca0",
+    });
+  }
+}
+
+function advanceToNextLevel() {
+  const next = currentLevel + 1;
+  safeHoldTime = 0;
+  successParticles = [];
+  loadLevel(LEVELS[next] ? next : 1);
+}
 
 // On-screen brass buttons for mouse pressure control (Phase 08)
 const pressureButtons = [
@@ -73,7 +161,49 @@ function getCanvasCoords(e) {
   return {
     mx: (e.clientX - rect.left) * (WIDTH / rect.width),
     my: (e.clientY - rect.top) * (HEIGHT / rect.height),
-  };
+    2: {
+    name: "Dual Chamber",
+    nodes: 2,
+    tanks: 2,
+    slippingCoils: 0,
+    timeLimit: 105,
+    startPressure: -0.45,
+    mirrorStart: [2, 2],
+    mirrorTargets: [7, 5],
+  },
+};
+
+// Level completion celebration state (Phase 19)
+let safeHoldTime = 0;
+const SAFE_HOLD_REQUIRED = 1.2; // seconds both tanks must remain safely balanced
+let successParticles = [];
+
+function triggerLevelComplete() {
+  if (gameState !== "playing") return;
+  gameState = "complete";
+  successParticles = [];
+  for (let i = 0; i < 48; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 60 + Math.random() * 190;
+    successParticles.push({
+      x: WIDTH / 2,
+      y: HEIGHT / 2 - 20,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 60,
+      life: 1.0 + Math.random() * 1.1,
+      maxLife: 2.1,
+      size: 3 + Math.random() * 4.5,
+      color: i % 2 === 0 ? "#7cf2b4" : "#f4dca0",
+    });
+  }
+}
+
+function advanceToNextLevel() {
+  const next = currentLevel + 1;
+  safeHoldTime = 0;
+  successParticles = [];
+  loadLevel(LEVELS[next] ? next : 1);
+}
 }
 
 // Level configuration (Phase 17: Level 1 introductory pocketwatch simulation)
@@ -88,7 +218,49 @@ const LEVELS = {
     mirrorStart: [0, 0],
     mirrorTargets: [7, 5], // M1 -> 315° NE, M2 -> 225° NW
   },
+  2: {
+    name: "Dual Chamber",
+    nodes: 2,
+    tanks: 2,
+    slippingCoils: 0,
+    timeLimit: 105,
+    startPressure: -0.45,
+    mirrorStart: [2, 2],
+    mirrorTargets: [7, 5],
+  },
 };
+
+// Level completion celebration state (Phase 19)
+let safeHoldTime = 0;
+const SAFE_HOLD_REQUIRED = 1.2; // seconds both tanks must remain safely balanced
+let successParticles = [];
+
+function triggerLevelComplete() {
+  if (gameState !== "playing") return;
+  gameState = "complete";
+  successParticles = [];
+  for (let i = 0; i < 48; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 60 + Math.random() * 190;
+    successParticles.push({
+      x: WIDTH / 2,
+      y: HEIGHT / 2 - 20,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 60,
+      life: 1.0 + Math.random() * 1.1,
+      maxLife: 2.1,
+      size: 3 + Math.random() * 4.5,
+      color: i % 2 === 0 ? "#7cf2b4" : "#f4dca0",
+    });
+  }
+}
+
+function advanceToNextLevel() {
+  const next = currentLevel + 1;
+  safeHoldTime = 0;
+  successParticles = [];
+  loadLevel(LEVELS[next] ? next : 1);
+}
 
 function loadLevel(levelNum) {
   const cfg = LEVELS[levelNum] || LEVELS[1];
@@ -98,6 +270,8 @@ function loadLevel(levelNum) {
   blowoutTank = null;
   shakeTime = 0;
   blowoutParticles = [];
+  safeHoldTime = 0;
+  successParticles = [];
 
   manometer.pressure = cfg.startPressure;
   manometer.pressureVel = 0;
@@ -194,6 +368,10 @@ canvas.addEventListener("click", (e) => {
     resetGame();
     return;
   }
+  if (gameState === "complete") {
+    advanceToNextLevel();
+    return;
+  }
   const { mx, my } = getCanvasCoords(e);
 
   // Check mirror toggle switches (Phase 13)
@@ -253,7 +431,49 @@ const player = {
   state: "idle", // "idle" | "walk"
   walkCycle: 0,
   keyAngle: 0,
+  2: {
+    name: "Dual Chamber",
+    nodes: 2,
+    tanks: 2,
+    slippingCoils: 0,
+    timeLimit: 105,
+    startPressure: -0.45,
+    mirrorStart: [2, 2],
+    mirrorTargets: [7, 5],
+  },
 };
+
+// Level completion celebration state (Phase 19)
+let safeHoldTime = 0;
+const SAFE_HOLD_REQUIRED = 1.2; // seconds both tanks must remain safely balanced
+let successParticles = [];
+
+function triggerLevelComplete() {
+  if (gameState !== "playing") return;
+  gameState = "complete";
+  successParticles = [];
+  for (let i = 0; i < 48; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 60 + Math.random() * 190;
+    successParticles.push({
+      x: WIDTH / 2,
+      y: HEIGHT / 2 - 20,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 60,
+      life: 1.0 + Math.random() * 1.1,
+      maxLife: 2.1,
+      size: 3 + Math.random() * 4.5,
+      color: i % 2 === 0 ? "#7cf2b4" : "#f4dca0",
+    });
+  }
+}
+
+function advanceToNextLevel() {
+  const next = currentLevel + 1;
+  safeHoldTime = 0;
+  successParticles = [];
+  loadLevel(LEVELS[next] ? next : 1);
+}
 
 // Inner playable bounds (inside the brass frame border)
 const GAME_BOUNDS = {
@@ -261,7 +481,49 @@ const GAME_BOUNDS = {
   maxX: WIDTH - 48,
   minY: 92,
   maxY: HEIGHT - 32,
+  2: {
+    name: "Dual Chamber",
+    nodes: 2,
+    tanks: 2,
+    slippingCoils: 0,
+    timeLimit: 105,
+    startPressure: -0.45,
+    mirrorStart: [2, 2],
+    mirrorTargets: [7, 5],
+  },
 };
+
+// Level completion celebration state (Phase 19)
+let safeHoldTime = 0;
+const SAFE_HOLD_REQUIRED = 1.2; // seconds both tanks must remain safely balanced
+let successParticles = [];
+
+function triggerLevelComplete() {
+  if (gameState !== "playing") return;
+  gameState = "complete";
+  successParticles = [];
+  for (let i = 0; i < 48; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 60 + Math.random() * 190;
+    successParticles.push({
+      x: WIDTH / 2,
+      y: HEIGHT / 2 - 20,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 60,
+      life: 1.0 + Math.random() * 1.1,
+      maxLife: 2.1,
+      size: 3 + Math.random() * 4.5,
+      color: i % 2 === 0 ? "#7cf2b4" : "#f4dca0",
+    });
+  }
+}
+
+function advanceToNextLevel() {
+  const next = currentLevel + 1;
+  safeHoldTime = 0;
+  successParticles = [];
+  loadLevel(LEVELS[next] ? next : 1);
+}
 
 // Pocketwatch interior gear layout (background and midground layers)
 const gears = [
@@ -301,7 +563,49 @@ const GEAR_PALETTES = {
   bronze: { outer: "#b07c4f", mid: "#855832", inner: "#4e311a", stroke: "#2b190b", hub: "#c99567" },
   copper: { outer: "#c9855c", mid: "#995c37", inner: "#59321b", stroke: "#30190c", hub: "#dda07a" },
   darkBrass: { outer: "#7a6139", mid: "#564224", inner: "#2f2312", stroke: "#1c1409", hub: "#967a4c" },
+  2: {
+    name: "Dual Chamber",
+    nodes: 2,
+    tanks: 2,
+    slippingCoils: 0,
+    timeLimit: 105,
+    startPressure: -0.45,
+    mirrorStart: [2, 2],
+    mirrorTargets: [7, 5],
+  },
 };
+
+// Level completion celebration state (Phase 19)
+let safeHoldTime = 0;
+const SAFE_HOLD_REQUIRED = 1.2; // seconds both tanks must remain safely balanced
+let successParticles = [];
+
+function triggerLevelComplete() {
+  if (gameState !== "playing") return;
+  gameState = "complete";
+  successParticles = [];
+  for (let i = 0; i < 48; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 60 + Math.random() * 190;
+    successParticles.push({
+      x: WIDTH / 2,
+      y: HEIGHT / 2 - 20,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 60,
+      life: 1.0 + Math.random() * 1.1,
+      maxLife: 2.1,
+      size: 3 + Math.random() * 4.5,
+      color: i % 2 === 0 ? "#7cf2b4" : "#f4dca0",
+    });
+  }
+}
+
+function advanceToNextLevel() {
+  const next = currentLevel + 1;
+  safeHoldTime = 0;
+  successParticles = [];
+  loadLevel(LEVELS[next] ? next : 1);
+}
 
 // Reusable collision helpers (Phase 05)
 function getPlayerBounds(p) {
@@ -310,7 +614,49 @@ function getPlayerBounds(p) {
     right: p.x + p.width / 2,
     top: p.y - p.height,
     bottom: p.y,
-  };
+    2: {
+    name: "Dual Chamber",
+    nodes: 2,
+    tanks: 2,
+    slippingCoils: 0,
+    timeLimit: 105,
+    startPressure: -0.45,
+    mirrorStart: [2, 2],
+    mirrorTargets: [7, 5],
+  },
+};
+
+// Level completion celebration state (Phase 19)
+let safeHoldTime = 0;
+const SAFE_HOLD_REQUIRED = 1.2; // seconds both tanks must remain safely balanced
+let successParticles = [];
+
+function triggerLevelComplete() {
+  if (gameState !== "playing") return;
+  gameState = "complete";
+  successParticles = [];
+  for (let i = 0; i < 48; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 60 + Math.random() * 190;
+    successParticles.push({
+      x: WIDTH / 2,
+      y: HEIGHT / 2 - 20,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 60,
+      life: 1.0 + Math.random() * 1.1,
+      maxLife: 2.1,
+      size: 3 + Math.random() * 4.5,
+      color: i % 2 === 0 ? "#7cf2b4" : "#f4dca0",
+    });
+  }
+}
+
+function advanceToNextLevel() {
+  const next = currentLevel + 1;
+  safeHoldTime = 0;
+  successParticles = [];
+  loadLevel(LEVELS[next] ? next : 1);
+}
 }
 
 function resolveWallCollisions(p, bounds) {
@@ -456,7 +802,17 @@ function update(dt) {
     if (pt.life <= 0) blowoutParticles.splice(i, 1);
   }
 
-  if (gameState === "failed") {
+  // Update celebratory particles on level completion (Phase 19)
+  for (let i = successParticles.length - 1; i >= 0; i--) {
+    const pt = successParticles[i];
+    pt.x += pt.vx * step;
+    pt.y += pt.vy * step;
+    pt.vy += 120 * step;
+    pt.life -= step;
+    if (pt.life <= 0) successParticles.splice(i, 1);
+  }
+
+  if (gameState === "failed" || gameState === "complete") {
     return;
   }
 
@@ -511,6 +867,17 @@ function update(dt) {
       triggerBlowout("TANK B", WIDTH - 152, 172);
     }
     return;
+  }
+
+  // Check Level 1 completion: both linked tanks held at safe balanced pressure (Phase 19)
+  if (currentLevel === 1 && manometer.isBalanced && Math.abs(manometer.pressure) < WARN_PRESSURE) {
+    safeHoldTime += step;
+    if (safeHoldTime >= SAFE_HOLD_REQUIRED) {
+      triggerLevelComplete();
+      return;
+    }
+  } else {
+    safeHoldTime = Math.max(0, safeHoldTime - step * 1.5);
   }
 
   // Escapement-pallet mechanical transfer animation (Phase 12)
@@ -1205,7 +1572,49 @@ function drawManometer() {
     ctx.fillStyle = "#b8d9e3";
     ctx.font = "11px monospace";
     ctx.fillText(`${heightMm} mm`, x + tickDir * 39, topY + 57);
-  };
+    2: {
+    name: "Dual Chamber",
+    nodes: 2,
+    tanks: 2,
+    slippingCoils: 0,
+    timeLimit: 105,
+    startPressure: -0.45,
+    mirrorStart: [2, 2],
+    mirrorTargets: [7, 5],
+  },
+};
+
+// Level completion celebration state (Phase 19)
+let safeHoldTime = 0;
+const SAFE_HOLD_REQUIRED = 1.2; // seconds both tanks must remain safely balanced
+let successParticles = [];
+
+function triggerLevelComplete() {
+  if (gameState !== "playing") return;
+  gameState = "complete";
+  successParticles = [];
+  for (let i = 0; i < 48; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 60 + Math.random() * 190;
+    successParticles.push({
+      x: WIDTH / 2,
+      y: HEIGHT / 2 - 20,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 60,
+      life: 1.0 + Math.random() * 1.1,
+      maxLife: 2.1,
+      size: 3 + Math.random() * 4.5,
+      color: i % 2 === 0 ? "#7cf2b4" : "#f4dca0",
+    });
+  }
+}
+
+function advanceToNextLevel() {
+  const next = currentLevel + 1;
+  safeHoldTime = 0;
+  successParticles = [];
+  loadLevel(LEVELS[next] ? next : 1);
+}
 
   drawColumn(leftX, leftFill, "LEFT", leftKpa, false);
   drawColumn(rightX, rightFill, "RIGHT", rightKpa, true);
@@ -1837,6 +2246,67 @@ function drawHUD() {
   ctx.restore();
 }
 
+function drawLevelComplete() {
+  // Draw celebration sparkles
+  for (const pt of successParticles) {
+    const a = Math.max(0, pt.life / pt.maxLife);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.fillStyle = pt.color;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  if (gameState !== "complete") return;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(8, 18, 14, 0.72)";
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+  const boxW = 480;
+  const boxH = 164;
+  const boxX = (WIDTH - boxW) / 2;
+  const boxY = (HEIGHT - boxH) / 2;
+
+  ctx.fillStyle = "rgba(14, 28, 22, 0.95)";
+  ctx.strokeStyle = "#7cf2b4";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.roundRect(boxX, boxY, boxW, boxH, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#7cf2b4";
+  ctx.font = "bold 30px Georgia, serif";
+  ctx.fillText(`★ LEVEL ${currentLevel} COMPLETE`, WIDTH / 2, boxY + 46);
+
+  ctx.fillStyle = "#f4dca0";
+  ctx.font = "15px Georgia, serif";
+  ctx.fillText("Both linked tanks stabilized at safe pressure!", WIDTH / 2, boxY + 86);
+
+  // Continue to Level 2 button
+  const btnW = 220;
+  const btnH = 34;
+  const btnX = (WIDTH - btnW) / 2;
+  const btnY = boxY + 112;
+  ctx.fillStyle = "rgba(42, 92, 68, 0.95)";
+  ctx.strokeStyle = "#7cf2b4";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.roundRect(btnX, btnY, btnW, btnH, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#eefef6";
+  ctx.font = "bold 13px monospace";
+  ctx.fillText("Continue to Level 2 ▶", WIDTH / 2, btnY + btnH / 2 + 0.5);
+  ctx.restore();
+}
+
 function render() {
   ctx.save();
   if (shakeTime > 0) {
@@ -1874,6 +2344,7 @@ function render() {
   drawHUD();
   drawGuidanceHints();
   drawTitle();
+  drawLevelComplete();
   drawBlowoutAndFailure();
   ctx.restore();
 }
