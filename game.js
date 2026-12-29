@@ -19,7 +19,10 @@ window.addEventListener("keydown", (e) => {
   if (key === "ArrowDown" || key === "s" || key === "S") keys.down = true;
   if (key === "q" || key === "Q" || key === "-" || key === "_") keys.q = true;
   if (key === "e" || key === "E" || key === "=" || key === "+") keys.e = true;
-  if (key === "r" || key === "R") manometer.targetPressure = 0;
+  if (key === "r" || key === "R") {
+    if (gameState === "failed") resetGame();
+    else manometer.targetPressure = 0;
+  }
   if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(key)) {
     e.preventDefault();
   }
@@ -67,14 +70,64 @@ function getCanvasCoords(e) {
   };
 }
 
+// Pressure safety limits & blowout failure state (Phase 11)
+const WARN_PRESSURE = 0.65;
+const MAX_PRESSURE = 0.96;
+let gameState = "playing"; // "playing" | "failed"
+let blowoutTank = null;    // "TANK A" | "TANK B" | null
+let shakeTime = 0;
+let blowoutParticles = [];
+
+function triggerBlowout(tankLabel, ox, oy) {
+  if (gameState === "failed") return;
+  gameState = "failed";
+  blowoutTank = tankLabel;
+  shakeTime = 0.65;
+  blowoutParticles = [];
+  for (let i = 0; i < 42; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 45 + Math.random() * 190;
+    blowoutParticles.push({
+      x: ox,
+      y: oy,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 40,
+      life: 0.7 + Math.random() * 0.9,
+      maxLife: 1.6,
+      size: 4 + Math.random() * 10,
+      kind: i % 3 === 0 ? "spark" : "steam",
+    });
+  }
+}
+
+function resetGame() {
+  gameState = "playing";
+  blowoutTank = null;
+  shakeTime = 0;
+  blowoutParticles = [];
+  manometer.pressure = 0;
+  manometer.pressureVel = 0;
+  manometer.targetPressure = 0;
+  manometer.isBalanced = true;
+  manometer.balanceGlow = 1;
+  player.x = 480;
+  player.y = 468;
+  player.vx = 0;
+  player.vy = 0;
+}
+
 // Click on the buttons or left/right side of the manometer to adjust pressure
 canvas.addEventListener("click", (e) => {
+  if (gameState === "failed") {
+    resetGame();
+    return;
+  }
   const { mx, my } = getCanvasCoords(e);
 
   for (const btn of pressureButtons) {
     if (mx >= btn.x && mx <= btn.x + btn.w && my >= btn.y && my <= btn.y + btn.h) {
-      if (btn.id === "dec") manometer.targetPressure = Math.max(-1, manometer.targetPressure - 0.25);
-      else if (btn.id === "inc") manometer.targetPressure = Math.min(1, manometer.targetPressure + 0.25);
+      if (btn.id === "dec") manometer.targetPressure = Math.max(-1.05, manometer.targetPressure - 0.25);
+      else if (btn.id === "inc") manometer.targetPressure = Math.min(1.05, manometer.targetPressure + 0.25);
       else manometer.targetPressure = 0;
       return;
     }
@@ -82,9 +135,9 @@ canvas.addEventListener("click", (e) => {
 
   if (mx >= manometer.cx - 120 && mx <= manometer.cx + 120 && my >= 36 && my <= 210) {
     if (mx < manometer.cx - 10) {
-      manometer.targetPressure = Math.max(-1, manometer.targetPressure - 0.25);
+      manometer.targetPressure = Math.max(-1.05, manometer.targetPressure - 0.25);
     } else if (mx > manometer.cx + 10) {
-      manometer.targetPressure = Math.min(1, manometer.targetPressure + 0.25);
+      manometer.targetPressure = Math.min(1.05, manometer.targetPressure + 0.25);
     } else {
       // Clicking center resets pressure to equilibrium
       manometer.targetPressure = 0;
@@ -94,9 +147,10 @@ canvas.addEventListener("click", (e) => {
 
 // Mouse wheel adjusts pressure smoothly
 canvas.addEventListener("wheel", (e) => {
+  if (gameState === "failed") return;
   e.preventDefault();
   const delta = e.deltaY < 0 ? 0.1 : -0.1;
-  manometer.targetPressure = Math.max(-1, Math.min(1, manometer.targetPressure + delta));
+  manometer.targetPressure = Math.max(-1.05, Math.min(1.05, manometer.targetPressure + delta));
 }, { passive: false });
 
 // Small mechanical explorer character (Phase 03 & Phase 04)
@@ -297,12 +351,30 @@ function update(dt) {
   // Clamp dt to keep movement and animations smooth after tab switches
   const step = Math.min(dt, 0.05);
 
+  if (shakeTime > 0) {
+    shakeTime = Math.max(0, shakeTime - step);
+  }
+
+  // Update blowout steam/spark particles when a tank ruptures
+  for (let i = blowoutParticles.length - 1; i >= 0; i--) {
+    const pt = blowoutParticles[i];
+    pt.x += pt.vx * step;
+    pt.y += pt.vy * step;
+    pt.vy += (pt.kind === "spark" ? 260 : -45) * step;
+    pt.life -= step;
+    if (pt.life <= 0) blowoutParticles.splice(i, 1);
+  }
+
+  if (gameState === "failed") {
+    return;
+  }
+
   // Interactive escapement-pallet manometer controls ([Q] / [E])
   if (keys.q) {
-    manometer.targetPressure = Math.max(-1, manometer.targetPressure - 1.15 * step);
+    manometer.targetPressure = Math.max(-1.05, manometer.targetPressure - 1.15 * step);
   }
   if (keys.e) {
-    manometer.targetPressure = Math.min(1, manometer.targetPressure + 1.15 * step);
+    manometer.targetPressure = Math.min(1.05, manometer.targetPressure + 1.15 * step);
   }
   // Smooth spring-damped liquid physics inside both U-tube columns (Phase 07)
   const stiffness = 26;
@@ -334,6 +406,16 @@ function update(dt) {
     Math.abs(manometer.pressure) <= 0.04 && Math.abs(manometer.pressureVel) <= 0.14;
   const targetGlow = manometer.isBalanced ? 1 : 0;
   manometer.balanceGlow += (targetGlow - manometer.balanceGlow) * Math.min(1, step * 6);
+
+  // Pressure limit check -> trigger visible blowout & game failure (Phase 11)
+  if (Math.abs(manometer.pressure) >= MAX_PRESSURE) {
+    if (manometer.pressure < 0) {
+      triggerBlowout("TANK A", 152, 172);
+    } else {
+      triggerBlowout("TANK B", WIDTH - 152, 172);
+    }
+    return;
+  }
 
   const idleTick = Math.sin(elapsed * 2.4) * 0.035;
   manometer.palletAngle = manometer.pressure * 0.36 + idleTick;
@@ -1197,19 +1279,42 @@ function drawPressureTanks() {
     ctx.roundRect(t.x + 4, t.y + 6, t.w, t.h, 14);
     ctx.fill();
 
-    // Metallic brass/bronze tank cylinder
+    // Metallic brass/bronze tank cylinder (pulses red warning when near safe limit)
+    const isDanger = Math.abs(pressure) >= WARN_PRESSURE &&
+      ((t.label === "TANK A" && pressure < 0) || (t.label === "TANK B" && pressure > 0));
+    const isRuptured = gameState === "failed" && blowoutTank === t.label;
+    const warnPulse = 0.5 + 0.5 * Math.sin(elapsed * 12);
+
     const tankGrad = ctx.createLinearGradient(t.x, t.y, t.x + t.w, t.y);
     tankGrad.addColorStop(0, "#6e5122");
     tankGrad.addColorStop(0.28, "#d9b778");
     tankGrad.addColorStop(0.55, "#b5893e");
     tankGrad.addColorStop(1, "#4f3816");
     ctx.fillStyle = tankGrad;
-    ctx.strokeStyle = "#2b1d0c";
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = isRuptured
+      ? "#ff3b3b"
+      : isDanger
+        ? `rgba(255, 92, 66, ${0.65 + warnPulse * 0.35})`
+        : "#2b1d0c";
+    ctx.lineWidth = isDanger || isRuptured ? 3 : 2;
     ctx.beginPath();
     ctx.roundRect(t.x, t.y, t.w, t.h, 14);
     ctx.fill();
+    if (isDanger || isRuptured) {
+      ctx.shadowColor = isRuptured ? "#ff2a2a" : "rgba(255, 82, 56, 0.75)";
+      ctx.shadowBlur = 14;
+    }
     ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.shadowColor = "transparent";
+
+    if (isDanger && !isRuptured) {
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = `rgba(255, 110, 80, ${0.7 + warnPulse * 0.3})`;
+      ctx.font = "bold 11px Georgia, serif";
+      ctx.fillText("⚠ DANGER", t.x + t.w / 2, t.y - 20);
+    }
 
     // Horizontal brass clamping bands
     ctx.fillStyle = "#8a6835";
@@ -1259,7 +1364,67 @@ function drawPressureTanks() {
   }
 }
 
+function drawBlowoutAndFailure() {
+  // Draw blowout steam & spark particles
+  for (const pt of blowoutParticles) {
+    const a = Math.max(0, pt.life / pt.maxLife);
+    ctx.save();
+    if (pt.kind === "spark") {
+      ctx.fillStyle = `rgba(255, 198, 92, ${a})`;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = `rgba(220, 232, 238, ${a * 0.55})`;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  if (gameState !== "failed") return;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(18, 8, 8, 0.72)";
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+  const boxW = 460;
+  const boxH = 152;
+  const boxX = (WIDTH - boxW) / 2;
+  const boxY = (HEIGHT - boxH) / 2;
+
+  ctx.fillStyle = "rgba(28, 12, 12, 0.94)";
+  ctx.strokeStyle = "#ff5b4d";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.roundRect(boxX, boxY, boxW, boxH, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#ff7666";
+  ctx.font = "bold 30px Georgia, serif";
+  ctx.fillText("⚠ PRESSURE BLOWOUT", WIDTH / 2, boxY + 46);
+
+  ctx.fillStyle = "#f4dca0";
+  ctx.font = "16px Georgia, serif";
+  ctx.fillText(`${blowoutTank} exceeded the safe pressure limit.`, WIDTH / 2, boxY + 86);
+
+  ctx.fillStyle = "#7be8ff";
+  ctx.font = "bold 14px monospace";
+  ctx.fillText("Press [R] or Click Anywhere to Restart", WIDTH / 2, boxY + 122);
+  ctx.restore();
+}
+
 function render() {
+  ctx.save();
+  if (shakeTime > 0) {
+    const mag = shakeTime * 14;
+    ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+  }
+
   drawBackground();
 
   // Draw rotating gears (background & midground)
@@ -1285,6 +1450,8 @@ function render() {
 
   drawFrameAndCorners();
   drawTitle();
+  drawBlowoutAndFailure();
+  ctx.restore();
 }
 
 function gameLoop(timestamp) {
