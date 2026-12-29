@@ -1696,6 +1696,57 @@ function drawMirrors() {
   }
 }
 
+function drawGuidanceHints() {
+  if (gameState === "failed") return;
+
+  const isDanger = Math.abs(manometer.pressure) >= WARN_PRESSURE;
+  const linkedCount = getLinkedMirrorCount();
+  let hintText = "";
+  let hintColor = "#f4dca0";
+  let borderColor = "rgba(217, 183, 120, 0.45)";
+
+  if (isDanger) {
+    const highTank = manometer.pressure < 0 ? "TANK A" : "TANK B";
+    const fixKey = manometer.pressure < 0 ? "[E]/[+]" : "[Q]/[−]";
+    hintText = `⚠ ${highTank} HIGH! Press ${fixKey} or [R] NOW to equalize and prevent a blowout.`;
+    hintColor = "#ff8575";
+    borderColor = "rgba(255, 92, 66, 0.78)";
+  } else if (!manometer.isBalanced) {
+    hintText = "TIP: Match both U-tube liquid heights to balance pressure — use [Q]/[−], [E]/[+], Scroll, or [R].";
+    hintColor = "#7be8ff";
+    borderColor = "rgba(123, 232, 255, 0.55)";
+  } else if (linkedCount < 2) {
+    hintText = "✓ Pressure balanced! Now press [1] / [2] (or click mirrors) to align both beams to the manometer.";
+    hintColor = "#7cf2b4";
+    borderColor = "rgba(110, 232, 168, 0.55)";
+  } else {
+    hintText = "★ Both tanks are safe and all mirrors are linked! Keep ΔP near 0 kPa to avoid blowouts.";
+    hintColor = "#7cf2b4";
+    borderColor = "rgba(110, 232, 168, 0.65)";
+  }
+
+  ctx.save();
+  const boxW = 780;
+  const boxH = 26;
+  const boxX = (WIDTH - boxW) / 2;
+  const boxY = HEIGHT - 54;
+
+  ctx.fillStyle = "rgba(14, 16, 20, 0.84)";
+  ctx.strokeStyle = borderColor;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.roundRect(boxX, boxY, boxW, boxH, 5);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = hintColor;
+  ctx.font = "bold 11px Georgia, serif";
+  ctx.fillText(hintText, WIDTH / 2, boxY + boxH / 2 + 0.5);
+  ctx.restore();
+}
+
 function drawHUD() {
   const leftKpa = Math.round(50 - manometer.pressure * 40);
   const rightKpa = Math.round(50 + manometer.pressure * 40);
@@ -1821,6 +1872,7 @@ function render() {
 
   drawFrameAndCorners();
   drawHUD();
+  drawGuidanceHints();
   drawTitle();
   drawBlowoutAndFailure();
   ctx.restore();
