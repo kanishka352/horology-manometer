@@ -7,30 +7,51 @@ const HEIGHT = 540;
 let lastTime = 0;
 let elapsed = 0;
 
-// Input state for character preview/movement
-const keys = { left: false, right: false };
+// Input state for smooth WASD + Arrow-key directional controls
+const keys = { left: false, right: false, up: false, down: false };
 
 window.addEventListener("keydown", (e) => {
-  if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = true;
-  if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = true;
+  const key = e.key;
+  if (key === "ArrowLeft" || key === "a" || key === "A") keys.left = true;
+  if (key === "ArrowRight" || key === "d" || key === "D") keys.right = true;
+  if (key === "ArrowUp" || key === "w" || key === "W") keys.up = true;
+  if (key === "ArrowDown" || key === "s" || key === "S") keys.down = true;
+  if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(key)) {
+    e.preventDefault();
+  }
 });
 
 window.addEventListener("keyup", (e) => {
-  if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = false;
-  if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = false;
+  const key = e.key;
+  if (key === "ArrowLeft" || key === "a" || key === "A") keys.left = false;
+  if (key === "ArrowRight" || key === "d" || key === "D") keys.right = false;
+  if (key === "ArrowUp" || key === "w" || key === "W") keys.up = false;
+  if (key === "ArrowDown" || key === "s" || key === "S") keys.down = false;
 });
 
-// Small mechanical explorer character (Phase 03)
+// Small mechanical explorer character (Phase 03 & Phase 04)
 const player = {
   x: 480,
-  y: 468, // Stands on the top edge of the main lower platform
+  y: 468, // Starts on the top edge of the main lower platform
   width: 28,
   height: 44,
-  speed: 145,
+  vx: 0,
+  vy: 0,
+  speed: 190,
+  accel: 1400,
+  friction: 1200,
   facing: 1, // 1 = right, -1 = left
   state: "idle", // "idle" | "walk"
   walkCycle: 0,
   keyAngle: 0,
+};
+
+// Inner playable bounds (inside the brass frame border)
+const GAME_BOUNDS = {
+  minX: 48,
+  maxX: WIDTH - 48,
+  minY: 92,
+  maxY: HEIGHT - 32,
 };
 
 // Pocketwatch interior gear layout (background and midground layers)
@@ -76,25 +97,72 @@ const GEAR_PALETTES = {
 function update(dt) {
   elapsed += dt;
 
-  // Clamp dt to keep animations smooth after tab switches
+  // Clamp dt to keep movement and animations smooth after tab switches
   const step = Math.min(dt, 0.05);
 
-  // Horizontal movement along the main lower platform
-  let moveDir = 0;
-  if (keys.left) moveDir -= 1;
-  if (keys.right) moveDir += 1;
+  // Compute desired direction vector from WASD / arrow keys
+  let dirX = 0;
+  let dirY = 0;
+  if (keys.left) dirX -= 1;
+  if (keys.right) dirX += 1;
+  if (keys.up) dirY -= 1;
+  if (keys.down) dirY += 1;
 
-  if (moveDir !== 0) {
+  // Normalize diagonal input so diagonal speed matches cardinal speed
+  const mag = Math.hypot(dirX, dirY);
+  if (mag > 0) {
+    dirX /= mag;
+    dirY /= mag;
+  }
+
+  // Smooth acceleration toward target velocity (or friction toward 0)
+  const targetVx = dirX * player.speed;
+  const targetVy = dirY * player.speed;
+  const rate = mag > 0 ? player.accel : player.friction;
+  const maxDelta = rate * step;
+
+  const dvx = targetVx - player.vx;
+  const dvy = targetVy - player.vy;
+  const dvMag = Math.hypot(dvx, dvy);
+  if (dvMag <= maxDelta) {
+    player.vx = targetVx;
+    player.vy = targetVy;
+  } else if (dvMag > 0) {
+    player.vx += (dvx / dvMag) * maxDelta;
+    player.vy += (dvy / dvMag) * maxDelta;
+  }
+
+  // Apply velocity
+  player.x += player.vx * step;
+  player.y += player.vy * step;
+
+  // Restrict character strictly within the game area bounds
+  if (player.x < GAME_BOUNDS.minX) {
+    player.x = GAME_BOUNDS.minX;
+    player.vx = 0;
+  } else if (player.x > GAME_BOUNDS.maxX) {
+    player.x = GAME_BOUNDS.maxX;
+    player.vx = 0;
+  }
+  if (player.y < GAME_BOUNDS.minY) {
+    player.y = GAME_BOUNDS.minY;
+    player.vy = 0;
+  } else if (player.y > GAME_BOUNDS.maxY) {
+    player.y = GAME_BOUNDS.maxY;
+    player.vy = 0;
+  }
+
+  // Update facing direction and walking/idle animation state
+  const currentSpeed = Math.hypot(player.vx, player.vy);
+  if (Math.abs(player.vx) > 5) {
+    player.facing = player.vx > 0 ? 1 : -1;
+  }
+
+  if (currentSpeed > 12) {
     player.state = "walk";
-    player.facing = moveDir;
-    player.x += moveDir * player.speed * step;
-    player.walkCycle += step * 11;
-    player.keyAngle += step * 6.5;
-
-    // Keep character within the main lower platform bounds
-    const minX = 96;
-    const maxX = 864;
-    player.x = Math.max(minX, Math.min(maxX, player.x));
+    const speedRatio = Math.min(1.2, currentSpeed / player.speed);
+    player.walkCycle += step * 11 * speedRatio;
+    player.keyAngle += step * (2.5 + 4.5 * speedRatio);
   } else {
     player.state = "idle";
     player.keyAngle += step * 1.4;
