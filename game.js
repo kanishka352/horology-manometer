@@ -23,6 +23,10 @@ window.addEventListener("keydown", (e) => {
     if (gameState === "failed") resetGame();
     else manometer.targetPressure = 0;
   }
+  if (gameState !== "failed") {
+    if (key === "1") rotateMirror(0);
+    if (key === "2") rotateMirror(1);
+  }
   if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(key)) {
     e.preventDefault();
   }
@@ -118,6 +122,19 @@ function resetGame() {
   player.vy = 0;
 }
 
+// Interactive Mirror Panels & Toggle Switches (Phase 13)
+const mirrors = [
+  { id: "M1", x: 112, y: 286, w: 46, h: 10, angle: 0, targetAngle: 0, steps: 0, switchX: 112, switchY: 326, keyLabel: "1" },
+  { id: "M2", x: WIDTH - 112, y: 286, w: 46, h: 10, angle: 0, targetAngle: 0, steps: 0, switchX: WIDTH - 112, switchY: 326, keyLabel: "2" },
+];
+
+function rotateMirror(index) {
+  const m = mirrors[index];
+  if (!m) return;
+  m.steps = (m.steps + 1) % 8;
+  m.targetAngle += Math.PI / 4; // Exact 45-degree step
+}
+
 // Click on the buttons or left/right side of the manometer to adjust pressure
 canvas.addEventListener("click", (e) => {
   if (gameState === "failed") {
@@ -125,6 +142,19 @@ canvas.addEventListener("click", (e) => {
     return;
   }
   const { mx, my } = getCanvasCoords(e);
+
+  // Check mirror toggle switches (Phase 13)
+  for (let i = 0; i < mirrors.length; i++) {
+    const m = mirrors[i];
+    if (mx >= m.switchX - 28 && mx <= m.switchX + 28 && my >= m.switchY - 12 && my <= m.switchY + 12) {
+      rotateMirror(i);
+      return;
+    }
+    if (Math.hypot(mx - m.x, my - m.y) <= 28) {
+      rotateMirror(i);
+      return;
+    }
+  }
 
   for (const btn of pressureButtons) {
     if (mx >= btn.x && mx <= btn.x + btn.w && my >= btn.y && my <= btn.y + btn.h) {
@@ -355,6 +385,11 @@ function update(dt) {
 
   if (shakeTime > 0) {
     shakeTime = Math.max(0, shakeTime - step);
+  }
+
+  // Smoothly animate mirror panel rotations (Phase 13)
+  for (const m of mirrors) {
+    m.angle += (m.targetAngle - m.angle) * Math.min(1, step * 10);
   }
 
   // Update blowout steam/spark particles when a tank ruptures
@@ -1476,6 +1511,77 @@ function drawBlowoutAndFailure() {
   ctx.restore();
 }
 
+function drawMirrors() {
+  for (const m of mirrors) {
+    ctx.save();
+
+    // Connecting brass wire from switch to mirror mount
+    ctx.strokeStyle = "rgba(217, 183, 120, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(m.switchX, m.switchY - 10);
+    ctx.lineTo(m.x, m.y);
+    ctx.stroke();
+
+    // Mirror mount hub
+    ctx.fillStyle = "#5a4220";
+    ctx.strokeStyle = "#d9b778";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Rotating mirror panel (exact 45° steps with smooth animation)
+    ctx.save();
+    ctx.translate(m.x, m.y);
+    ctx.rotate(m.angle);
+
+    // Brass gimbal frame
+    ctx.fillStyle = "#c89d54";
+    ctx.strokeStyle = "#2b1d0c";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(-m.w / 2, -m.h / 2, m.w, m.h, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    // Reflective silver-cyan glass face
+    const glassGrad = ctx.createLinearGradient(-m.w / 2, 0, m.w / 2, 0);
+    glassGrad.addColorStop(0, "#7bc6d9");
+    glassGrad.addColorStop(0.45, "#eefbff");
+    glassGrad.addColorStop(1, "#55a4bd");
+    ctx.fillStyle = glassGrad;
+    ctx.fillRect(-m.w / 2 + 4, -m.h / 2 + 1.5, m.w - 8, 3.5);
+
+    // Center pivot pin
+    ctx.fillStyle = "#f4dca0";
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+
+    // Clickable toggle switch badge showing key & exact degree angle
+    const deg = m.steps * 45;
+    ctx.fillStyle = "rgba(32, 26, 18, 0.9)";
+    ctx.strokeStyle = "#d9b778";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(m.switchX - 28, m.switchY - 10, 56, 20, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#7be8ff";
+    ctx.font = "bold 10px monospace";
+    ctx.fillText(`[${m.keyLabel}] ${deg}°`, m.switchX, m.switchY + 0.5);
+
+    ctx.restore();
+  }
+}
+
 function render() {
   ctx.save();
   if (shakeTime > 0) {
@@ -1494,6 +1600,9 @@ function render() {
 
   // Draw linked pressure tanks & connecting pipes
   drawPressureTanks();
+
+  // Draw interactive mirror panels & toggle switches
+  drawMirrors();
 
   // Draw interactive escapement-pallet manometer
   drawManometer();
