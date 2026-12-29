@@ -41,8 +41,11 @@ const manometer = {
   tubeW: 26,
   tubeH: 98,
   pressure: 0,       // Normalized differential [-1.0 (left high) .. +1.0 (right high)]
+  pressureVel: 0,    // Velocity of liquid movement for spring-damped sloshing
   targetPressure: 0,
   palletAngle: 0,    // Current rocking angle of the escapement pallet fork
+  wavePhase: 0,      // Animated meniscus wave phase
+  flowOffset: 0,     // Scroll offset for animated flow inside the U-tube
 };
 
 // Click directly on the left/right side of the manometer to tilt the pallet
@@ -270,8 +273,27 @@ function update(dt) {
   if (keys.e) {
     manometer.targetPressure = Math.min(1, manometer.targetPressure + 1.15 * step);
   }
-  // Smoothly ease liquid levels and pallet fork angle toward target pressure
-  manometer.pressure += (manometer.targetPressure - manometer.pressure) * Math.min(1, step * 5.5);
+  // Smooth spring-damped liquid physics inside both U-tube columns (Phase 07)
+  const stiffness = 26;
+  const damping = 5.4;
+  const force = (manometer.targetPressure - manometer.pressure) * stiffness;
+  manometer.pressureVel += (force - manometer.pressureVel * damping) * step;
+  manometer.pressure += manometer.pressureVel * step;
+
+  // Keep pressure within physical column limits
+  if (manometer.pressure < -1.08) {
+    manometer.pressure = -1.08;
+    manometer.pressureVel *= -0.25;
+  } else if (manometer.pressure > 1.08) {
+    manometer.pressure = 1.08;
+    manometer.pressureVel *= -0.25;
+  }
+
+  // Drive wave ripple and internal flow animation from liquid velocity
+  const flowSpeed = Math.abs(manometer.pressureVel);
+  manometer.wavePhase += step * (3.2 + flowSpeed * 9.0);
+  manometer.flowOffset += manometer.pressureVel * step * 68;
+
   const idleTick = Math.sin(elapsed * 2.4) * 0.035;
   manometer.palletAngle = manometer.pressure * 0.36 + idleTick;
 
@@ -838,10 +860,12 @@ function drawManometer() {
   ctx.stroke();
 
   // Helper to draw one glass U-tube column
-  const drawColumn = (x, fill, label, kpa) => {
+  const drawColumn = (x, fill, label, kpa, isRight) => {
     const halfW = tubeW / 2;
     const liquidH = tubeH * fill;
     const liquidTop = bottomY - liquidH;
+    const sloshAmp = Math.min(5.5, 0.9 + Math.abs(manometer.pressureVel) * 4.2);
+    const phaseShift = isRight ? Math.PI : 0;
 
     // Glass tube interior
     ctx.fillStyle = "rgba(10, 16, 20, 0.9)";
@@ -849,19 +873,53 @@ function drawManometer() {
     ctx.roundRect(x - halfW, topY, tubeW, tubeH + 2, 5);
     ctx.fill();
 
-    // Glowing manometer liquid
+    // Glowing manometer liquid with animated curved wave meniscus
     const liqGrad = ctx.createLinearGradient(x - halfW, liquidTop, x + halfW, liquidTop);
     liqGrad.addColorStop(0, "#1d7e9e");
     liqGrad.addColorStop(0.42, "#5ee6ff");
     liqGrad.addColorStop(1, "#18627d");
     ctx.fillStyle = liqGrad;
+
+    ctx.save();
     ctx.beginPath();
-    ctx.roundRect(x - halfW + 3, liquidTop, tubeW - 6, liquidH + 2, 3);
+    ctx.roundRect(x - halfW + 3, topY + 2, tubeW - 6, tubeH, 3);
+    ctx.clip();
+
+    const waveLeft = Math.sin(manometer.wavePhase + phaseShift) * sloshAmp;
+    const waveMid = Math.cos(manometer.wavePhase + phaseShift) * (sloshAmp * 0.65);
+    const waveRight = Math.sin(manometer.wavePhase + phaseShift + Math.PI) * sloshAmp;
+
+    ctx.beginPath();
+    ctx.moveTo(x - halfW + 3, bottomY + 4);
+    ctx.lineTo(x - halfW + 3, liquidTop + waveLeft);
+    ctx.quadraticCurveTo(x, liquidTop + waveMid, x + halfW - 3, liquidTop + waveRight);
+    ctx.lineTo(x + halfW - 3, bottomY + 4);
+    ctx.closePath();
     ctx.fill();
 
-    // Bright meniscus line
-    ctx.fillStyle = "#dcfbff";
-    ctx.fillRect(x - halfW + 3, liquidTop, tubeW - 6, 3);
+    // Animated micro-bubbles inside the moving liquid column
+    const dir = isRight ? 1 : -1;
+    for (let b = 0; b < 3; b++) {
+      const bx = x - 5 + b * 5;
+      const rawOffset = (manometer.flowOffset * dir + b * 29 + elapsed * 14) % Math.max(16, liquidH);
+      const by = bottomY - ((rawOffset + Math.max(16, liquidH)) % Math.max(16, liquidH));
+      if (by > liquidTop + 6 && by < bottomY - 2) {
+        ctx.fillStyle = "rgba(220, 251, 255, 0.42)";
+        ctx.beginPath();
+        ctx.arc(bx, by, 1.5 + (b % 2) * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Bright meniscus crest line
+    ctx.strokeStyle = "#dcfbff";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(x - halfW + 3, liquidTop + waveLeft);
+    ctx.quadraticCurveTo(x, liquidTop + waveMid, x + halfW - 3, liquidTop + waveRight);
+    ctx.stroke();
+
+    ctx.restore();
 
     // Subtle glass reflection highlight
     ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
@@ -905,8 +963,8 @@ function drawManometer() {
     ctx.fillText(`${kpa} kPa`, x + tickDir * 37, topY + 44);
   };
 
-  drawColumn(leftX, leftFill, "LEFT", leftKpa);
-  drawColumn(rightX, rightFill, "RIGHT", rightKpa);
+  drawColumn(leftX, leftFill, "LEFT", leftKpa, false);
+  drawColumn(rightX, rightFill, "RIGHT", rightKpa, true);
 
   // Escapement pallet fork pivoted between the top of the two columns
   ctx.save();
