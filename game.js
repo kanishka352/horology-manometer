@@ -76,6 +76,51 @@ function getCanvasCoords(e) {
   };
 }
 
+// Level configuration (Phase 17: Level 1 introductory pocketwatch simulation)
+const LEVELS = {
+  1: {
+    name: "Intro Chamber",
+    nodes: 2,
+    tanks: 2,
+    slippingCoils: 0, // No active slipping mainspring coils in Level 1
+    timeLimit: 120,
+    startPressure: 0.28, // Gentle initial imbalance to equalize
+    mirrorStart: [0, 0],
+    mirrorTargets: [7, 5], // M1 -> 315° NE, M2 -> 225° NW
+  },
+};
+
+function loadLevel(levelNum) {
+  const cfg = LEVELS[levelNum] || LEVELS[1];
+  currentLevel = levelNum;
+  remainingTime = cfg.timeLimit;
+  gameState = "playing";
+  blowoutTank = null;
+  shakeTime = 0;
+  blowoutParticles = [];
+
+  manometer.pressure = cfg.startPressure;
+  manometer.pressureVel = 0;
+  manometer.targetPressure = cfg.startPressure;
+  manometer.isBalanced = Math.abs(cfg.startPressure) <= 0.04;
+  manometer.balanceGlow = manometer.isBalanced ? 1 : 0;
+
+  for (let i = 0; i < mirrors.length; i++) {
+    const startStep = cfg.mirrorStart[i] || 0;
+    mirrors[i].steps = startStep;
+    mirrors[i].angle = startStep * (Math.PI / 4);
+    mirrors[i].targetAngle = mirrors[i].angle;
+    mirrors[i].targetStep = cfg.mirrorTargets[i];
+    mirrors[i].toggleOn = false;
+    mirrors[i].flash = 0;
+  }
+
+  player.x = 480;
+  player.y = 468;
+  player.vx = 0;
+  player.vy = 0;
+}
+
 // HUD state (Phase 16)
 let currentLevel = 1;
 const LEVEL_TIME_LIMIT = 120; // seconds
@@ -112,20 +157,7 @@ function triggerBlowout(tankLabel, ox, oy) {
 }
 
 function resetGame() {
-  gameState = "playing";
-  blowoutTank = null;
-  shakeTime = 0;
-  blowoutParticles = [];
-  remainingTime = LEVEL_TIME_LIMIT;
-  manometer.pressure = 0;
-  manometer.pressureVel = 0;
-  manometer.targetPressure = 0;
-  manometer.isBalanced = true;
-  manometer.balanceGlow = 1;
-  player.x = 480;
-  player.y = 468;
-  player.vx = 0;
-  player.vy = 0;
+  loadLevel(currentLevel);
 }
 
 // Interactive Mirror Panels & Functional Toggle Switches (Phase 13, 14 & 15)
@@ -1804,7 +1836,13 @@ function gameLoop(timestamp) {
   update(dt);
   render();
 
-  requestAnimationFrame(gameLoop);
+  // Initialize Level 1 on startup (Phase 17)
+loadLevel(1);
+
+requestAnimationFrame(gameLoop);
 }
+
+// Initialize Level 1 on startup (Phase 17)
+loadLevel(1);
 
 requestAnimationFrame(gameLoop);
