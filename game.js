@@ -182,6 +182,30 @@ const LEVELS = {
     mirrorStart: [2, 2, 2, 2],
     mirrorTargets: [7, 5, 0, 4],
   },
+  3: {
+    name: "Escapement Vault",
+    nodes: 2,
+    tanks: 2,
+    slippingCoils: 1,
+    coilAmp: 0.21,
+    coilFreq: 0.85,
+    timeLimit: 80,
+    startPressure: 0.58,
+    mirrorStart: [1, 3, 2, 6],
+    mirrorTargets: [7, 5, 0, 4],
+  },
+  4: {
+    name: "Grand Horology Core",
+    nodes: 2,
+    tanks: 2,
+    slippingCoils: 1,
+    coilAmp: 0.25,
+    coilFreq: 0.98,
+    timeLimit: 75,
+    startPressure: -0.62,
+    mirrorStart: [4, 6, 3, 1],
+    mirrorTargets: [7, 5, 0, 4],
+  },
 };
 
 // Level completion celebration state (Phase 19)
@@ -235,11 +259,12 @@ function loadLevel(levelNum) {
   manometer.balanceGlow = manometer.isBalanced ? 1 : 0;
 
   for (let i = 0; i < mirrors.length; i++) {
-    const startStep = cfg.mirrorStart[i] || 0;
+    const startStep = cfg.mirrorStart[i] !== undefined ? cfg.mirrorStart[i] : 0;
+    const targetStep = cfg.mirrorTargets[i] !== undefined ? cfg.mirrorTargets[i] : (i === 0 ? 7 : i === 1 ? 5 : i === 2 ? 0 : 4);
     mirrors[i].steps = startStep;
     mirrors[i].angle = startStep * (Math.PI / 4);
     mirrors[i].targetAngle = mirrors[i].angle;
-    mirrors[i].targetStep = cfg.mirrorTargets[i];
+    mirrors[i].targetStep = targetStep;
     mirrors[i].toggleOn = false;
     mirrors[i].flash = 0;
   }
@@ -350,12 +375,14 @@ function rotateMirror(index) {
   manometer.targetPressure = Math.max(-1.05, Math.min(1.05, manometer.targetPressure + m.valveNudge));
 }
 
-// Main Menu / Pause / How-to-Play button rects (Phase 27)
+// Main Menu / Pause / How-to-Play button rects (all 4 levels playable)
 const menuButtons = {
-  start: { x: WIDTH / 2 - 120, y: 215, w: 240, h: 38, label: "▶ Start Game" },
-  howto: { x: WIDTH / 2 - 120, y: 263, w: 240, h: 36, label: "? How to Play" },
-  lvl1: { x: WIDTH / 2 - 120, y: 312, w: 114, h: 34, label: "Level 1" },
-  lvl2: { x: WIDTH / 2 + 6, y: 312, w: 114, h: 34, label: "Level 2" },
+  start: { x: WIDTH / 2 - 120, y: 205, w: 240, h: 36, label: "▶ Start Game" },
+  howto: { x: WIDTH / 2 - 120, y: 249, w: 240, h: 34, label: "? How to Play" },
+  lvl1: { x: WIDTH / 2 - 154, y: 296, w: 72, h: 32, label: "Lvl 1" },
+  lvl2: { x: WIDTH / 2 - 74, y: 296, w: 72, h: 32, label: "Lvl 2" },
+  lvl3: { x: WIDTH / 2 + 6, y: 296, w: 72, h: 32, label: "Lvl 3" },
+  lvl4: { x: WIDTH / 2 + 86, y: 296, w: 72, h: 32, label: "Lvl 4" },
 };
 const pauseButtons = {
   resume: { x: WIDTH / 2 - 110, y: 222, w: 220, h: 36, label: "▶ Resume [ESC]" },
@@ -382,6 +409,8 @@ canvas.addEventListener("click", (e) => {
     else if (hitRect(mx, my, menuButtons.howto)) gameState = "howto";
     else if (hitRect(mx, my, menuButtons.lvl1)) loadLevel(1);
     else if (hitRect(mx, my, menuButtons.lvl2)) loadLevel(2);
+    else if (hitRect(mx, my, menuButtons.lvl3)) loadLevel(3);
+    else if (hitRect(mx, my, menuButtons.lvl4)) loadLevel(4);
     return;
   }
   if (gameState === "howto") {
@@ -2301,7 +2330,7 @@ function drawLevelComplete() {
   ctx.fillStyle = "#7cf2b4";
   ctx.font = "bold 28px Georgia, serif";
   ctx.fillText(
-    currentLevel >= 2 ? "★ VICTORY — FINALE COMPLETE" : `★ LEVEL ${currentLevel} COMPLETE`,
+    currentLevel >= 4 ? "★ VICTORY — GRAND FINALE" : `★ LEVEL ${currentLevel} COMPLETE`,
     WIDTH / 2,
     boxY + 22
   );
@@ -2313,9 +2342,9 @@ function drawLevelComplete() {
   ctx.fillStyle = "#f4dca0";
   ctx.font = "14px Georgia, serif";
   ctx.fillText(
-    currentLevel >= 2
-      ? "Master horologist! Both tanks safe & all mirrors aligned."
-      : "Both linked tanks stabilized at safe pressure!",
+    currentLevel >= 4
+      ? "Master horologist! All 4 chambers stabilized!"
+      : "Chamber stabilized at safe pressure!",
     WIDTH / 2,
     boxY + 54
   );
@@ -2366,7 +2395,7 @@ function drawLevelComplete() {
   ctx.fillStyle = "#eefef6";
   ctx.font = "bold 12px monospace";
   ctx.fillText(
-    currentLevel >= 2 ? "Play Again (Lvl 1) ▶" : "Continue to Lvl 2 ▶",
+    currentLevel >= 4 ? "Play Again (Lvl 1) ▶" : `Continue to Lvl ${currentLevel + 1} ▶`,
     contX + contW / 2,
     btnY + btnH / 2 + 0.5
   );
@@ -2441,7 +2470,9 @@ function drawMenuAndPauseOverlays() {
     drawMenuButton(menuButtons.start, "#7cf2b4", "rgba(32, 72, 54, 0.95)");
     drawMenuButton(menuButtons.howto);
     drawMenuButton(menuButtons.lvl1, "#7be8ff");
-    drawMenuButton(menuButtons.lvl2, "#ff9955");
+    drawMenuButton(menuButtons.lvl2, "#f0c46c");
+    drawMenuButton(menuButtons.lvl3, "#ff9955");
+    drawMenuButton(menuButtons.lvl4, "#ff6b6b");
     ctx.restore();
   } else if (gameState === "howto") {
     ctx.save();
@@ -2542,7 +2573,9 @@ function render() {
   drawWarningVignette();
   drawHUD();
   drawGuidanceHints();
-  drawTitle();
+  if (gameState === "menu") {
+    drawTitle();
+  }
   drawLevelComplete();
   drawBlowoutAndFailure();
   drawMenuAndPauseOverlays();
